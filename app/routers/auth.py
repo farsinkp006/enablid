@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -8,6 +8,7 @@ from ..consent import CONSENT_VERSION
 from ..db import get_db
 from ..deps import current_user
 from ..models import ConsentRecord, Participant, User
+from .. import ratelimit
 from ..invites import find_valid
 from ..models import utcnow
 from ..security import create_token, hash_password, new_participant_code, verify_password
@@ -28,7 +29,8 @@ def _unique_code(db: Session) -> str:
 
 
 @router.post("/register")
-def register(body: Credentials, db: Session = Depends(get_db)):
+def register(body: Credentials, request: Request, db: Session = Depends(get_db)):
+    ratelimit.check("reg:" + ratelimit.client_ip(request), 20, 3600)
     email = body.email.strip().lower()
     if "@" not in email:
         raise HTTPException(400, "Enter a valid email address")
@@ -44,9 +46,12 @@ def register(body: Credentials, db: Session = Depends(get_db)):
 
 
 @router.post("/login")
-def login(body: Credentials, db: Session = Depends(get_db)):
-    user = db.query(User).filter_by(email=body.email.strip().lower()).first()
+def login(body: Credentials, request: Request, db: Session = Depends(get_db)):
+    email = body.email.strip().lower()
+    ratelimit.check("login-ip:" + ratelimit.client_ip(request), 30, 300)
+    user = db.query(User).filter_by(email=email).first()
     if not user or not verify_password(body.password, user.password_hash) or not user.is_active:
+        ratelimit.check("login-fail:" + email, 8, 900)  # counts failed attempts per account
         raise HTTPException(401, "Incorrect email or password")
     return {"token": create_token(user.id, user.role), "role": user.role}
 
@@ -69,7 +74,8 @@ def me(user: User = Depends(current_user), db: Session = Depends(get_db)):
 
 
 @router.get("/invite/{token}")
-def check_invite(token: str, db: Session = Depends(get_db)):
+def check_invite(token: str, request: Request, db: Session = Depends(get_db)):
+    ratelimit.check("invite-check:" + ratelimit.client_ip(request), 60, 3600)
     inv = find_valid(db, token)
     if not inv:
         raise HTTPException(404, "This invite link is invalid, already used or expired")
@@ -77,7 +83,8 @@ def check_invite(token: str, db: Session = Depends(get_db)):
 
 
 @router.post("/invite/{token}")
-def redeem_invite(token: str, body: Credentials, db: Session = Depends(get_db)):
+def redeem_invite(token: str, body: Credentials, request: Request, db: Session = Depends(get_db)):
+    ratelimit.check("invite:" + ratelimit.client_ip(request), 20, 3600)
     inv = find_valid(db, token)
     if not inv:
         raise HTTPException(404, "This invite link is invalid, already used or expired")

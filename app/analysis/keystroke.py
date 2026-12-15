@@ -77,10 +77,14 @@ def _is_letter(e: dict) -> bool:
     return len(k) == 1 and k.isalpha()
 
 
-def _classify_location(text: str, pos: int, is_deletion: bool) -> str:
+def _classify_location(text: str, pos: int, is_deletion: bool, inserted: str = "") -> str:
     if is_deletion:
         return "before_revision"
     before = text[:pos]
+    first = inserted[:1]
+    if first and before and before[-1].isalnum() and not first.isalnum() and pos >= len(text.rstrip()):
+        # pause right before finishing a word (typing the space / punctuation that ends it)
+        return "between_sentences" if first in ".!?" else "between_words"
     if not before.strip():
         return "task_start"
     if pos < len(text.rstrip()):
@@ -149,7 +153,7 @@ def analyse_keystrokes(events: list[dict], final_text: str | None = None) -> tup
     first_sentence_t = None
     revisions: list[dict] = []           # deletion / mid-text insertion operations
     product_series: list[tuple[float, int]] = [(0.0, 0)]
-    input_before: list[tuple[float, str, int, bool]] = []  # (t, text_before, pos, is_deletion)
+    input_before: list[tuple[float, str, int, bool, str]] = []  # (t, text_before, pos, is_deletion, inserted)
     sentences_touched: set[int] = set()
     words_edited = 0
     leading_edge_deletions = distant_deletions = mid_insertions = 0
@@ -163,7 +167,7 @@ def analyse_keystrokes(events: list[dict], final_text: str | None = None) -> tup
             replay_mismatch += 1
             pos = len(text)
         is_del = bool(removed) and not data
-        input_before.append((e["t"], text, pos, is_del))
+        input_before.append((e["t"], text, pos, is_del, data))
         at_edge = pos + len(removed) >= len(text.rstrip())
         it = e.get("input_type") or ""
         if removed and data:
@@ -211,7 +215,7 @@ def analyse_keystrokes(events: list[dict], final_text: str | None = None) -> tup
             elif cur.get("key") in NAV_KEYS:
                 loc = "before_navigation"
             elif nxt:
-                loc = _classify_location(nxt[1], nxt[2], nxt[3])
+                loc = _classify_location(nxt[1], nxt[2], nxt[3], nxt[4])
             pauses.append({"t": cur["t"], "dur": v, "loc": loc})
 
     first_key_t = char_keydowns[0]["t"] if char_keydowns else None
@@ -230,7 +234,7 @@ def analyse_keystrokes(events: list[dict], final_text: str | None = None) -> tup
     # Word-level timing: IKI before the first letter of each word vs. that word's length
     word_onsets: list[dict] = []
     if final_text is not None or inputs:
-        for idx, (t0, before, pos, is_del) in enumerate(input_before):
+        for idx, (t0, before, pos, is_del, _ins) in enumerate(input_before):
             if is_del or pos < len(before):
                 continue
             ev = inputs[idx]

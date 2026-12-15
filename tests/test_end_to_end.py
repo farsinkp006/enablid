@@ -185,3 +185,9 @@ def test_staff_invite(client):
     st = register(client, "curious@example.test")["token"]
     assert client.post("/api/admin/invites", json={"role": "admin"}, headers=auth(st)).status_code == 403
     assert client.get("/invite").status_code == 200
+
+
+def test_login_rate_limit(client):
+    codes = [client.post("/api/auth/login", json={"email": "victim@example.test", "password": "wrong-password"}).status_code
+             for _ in range(10)]
+    assert codes[:8] == [401] * 8 and 429 in codes

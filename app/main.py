@@ -50,6 +50,8 @@ async def security_headers(request: Request, call_next):
     response.headers.setdefault("Referrer-Policy", "no-referrer")
     if request.url.path.startswith("/api/"):
         response.headers.setdefault("Cache-Control", "no-store")
+    else:  # pages and static assets: always revalidate (ETag) so updates show immediately
+        response.headers["Cache-Control"] = "no-cache"
     return response
 
 
