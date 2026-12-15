@@ -209,7 +209,10 @@ def reanalyse(uid: str, bg: BackgroundTasks, user: User = Depends(require_resear
     ws = db.query(WritingSession).filter_by(uid=uid).first()
     if not ws or ws.status in ("in_progress", "abandoned"):
         raise HTTPException(400, "Session cannot be analysed")
-    bg.add_task(run_analysis, ws.id)
+    if settings.SYNC_ANALYSIS:
+        run_analysis(ws.id)
+    else:
+        bg.add_task(run_analysis, ws.id)
     audit(db, user, "reanalyse", session=uid)
     return {"queued": 1}
 
@@ -222,7 +225,10 @@ def reanalyse_all(bg: BackgroundTasks, user: User = Depends(require_researcher),
     def run_all():
         for i in ids:
             run_analysis(i)
-    bg.add_task(run_all)
+    if settings.SYNC_ANALYSIS:
+        run_all()
+    else:
+        bg.add_task(run_all)
     audit(db, user, "reanalyse_all", n=len(ids))
     return {"queued": len(ids)}
 

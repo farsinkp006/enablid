@@ -23,9 +23,24 @@ def _load_dotenv() -> None:
 _load_dotenv()
 
 
+def _database_url() -> str:
+    url = (os.getenv("DATABASE_URL") or os.getenv("POSTGRES_URL") or "").strip()
+    if not url:
+        folder = Path("/tmp") if os.getenv("VERCEL") else BASE_DIR / "data"
+        return f"sqlite:///{(folder / 'enablid.db').as_posix()}"
+    # Neon / Vercel Postgres give postgres:// URLs; SQLAlchemy needs the driver name.
+    for prefix in ("postgres://", "postgresql://"):
+        if url.startswith(prefix):
+            return "postgresql+psycopg://" + url[len(prefix):]
+    return url
+
+
 class Settings:
     APP_NAME = "Enablid"
-    DATABASE_URL = os.getenv("DATABASE_URL", f"sqlite:///{(BASE_DIR / 'data' / 'enablid.db').as_posix()}")
+    ON_VERCEL = bool(os.getenv("VERCEL"))
+    DATABASE_URL = _database_url()
+    # Serverless platforms may stop work after the response is sent, so run analysis inline there.
+    SYNC_ANALYSIS = os.getenv("SYNC_ANALYSIS", "1" if os.getenv("VERCEL") else "0") == "1"
     # Used to sign auth tokens. MUST be set to a fixed secret in production.
     SECRET_KEY = os.getenv("SECRET_KEY") or secrets.token_hex(32)
     TOKEN_TTL_HOURS = int(os.getenv("TOKEN_TTL_HOURS", "12"))

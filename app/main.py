@@ -14,12 +14,21 @@ from .seed import seed
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
-@asynccontextmanager
-async def lifespan(_app: FastAPI):
+def init_db() -> None:
     Base.metadata.create_all(bind=engine)
     with SessionLocal() as db:
         seed(db)
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    if not settings.ON_VERCEL:
+        init_db()
     yield
+
+
+if settings.ON_VERCEL:  # serverless runtimes may skip lifespan events; initialise on cold start
+    init_db()
 
 
 app = FastAPI(title="Enablid API", version="1.0.0", lifespan=lifespan,

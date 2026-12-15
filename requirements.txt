@@ -7,3 +7,4 @@ python-multipart>=0.0.9
 # Recommended NLP back-ends (pure Python):
 wordfreq>=3.1
 pyspellchecker>=0.8
+psycopg[binary]>=3.2

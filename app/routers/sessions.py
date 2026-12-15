@@ -9,6 +9,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from ..analysis.pipeline import run_analysis
+from ..config import settings
 from ..consent import CONSENT_VERSION
 from ..db import get_db
 from ..deps import current_participant, current_user
@@ -174,7 +175,10 @@ def submit(uid: str, body: SubmitIn, bg: BackgroundTasks, p: Participant = Depen
     db.add(AnalysisResult(session_id=ws.id, status="pending"))
     db.add(ProcessingLog(session_id=ws.id, message="Submitted; analysis queued"))
     db.commit()
-    bg.add_task(run_analysis, ws.id)
+    if settings.SYNC_ANALYSIS:
+        run_analysis(ws.id)
+    else:
+        bg.add_task(run_analysis, ws.id)
     return {"ok": True, "uid": ws.uid}
 
 
