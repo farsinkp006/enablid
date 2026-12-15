@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Participant information - Enablid</title>
+<link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body>
+<main class="narrow">
+  <div class="card">
+    <h1>Participant information</h1>
+    <p class="muted small">All questions are optional. This background information is linked only to your participant ID
+      <b id="code"></b> and helps researchers compare writing patterns across groups.</p>
+    <form id="form">
+      <div class="grid c2">
+        <div><label for="age">Age</label><input id="age" type="number" min="10" max="100"></div>
+        <div><label for="education_level">Educational level</label>
+          <select id="education_level"><option value="">—</option><option>Secondary school</option><option>Foundation / diploma</option>
+            <option>Undergraduate</option><option>Postgraduate (Master's)</option><option>Doctoral</option><option>Other</option></select></div>
+        <div><label for="study_year">Current semester / year of study</label><input id="study_year" type="text" placeholder="e.g. Year 2, Semester 3"></div>
+        <div><label for="discipline">Academic discipline / department</label><input id="discipline" type="text"></div>
+        <div><label for="l1">Native language (L1)</label><input id="l1" type="text"></div>
+        <div><label for="l2">Second language (L2), if any</label><input id="l2" type="text"></div>
+        <div><label for="writing_language">Primary language used for writing</label><input id="writing_language" type="text"></div>
+        <div><label for="proficiency">Proficiency in the writing language (self-rated)</label>
+          <select id="proficiency"><option value="">—</option><option>Beginner</option><option>Elementary</option><option>Intermediate</option>
+            <option>Upper intermediate</option><option>Advanced</option><option>Native / near-native</option></select></div>
+        <div><label for="years_using_language">Years using the writing language</label><input id="years_using_language" type="number" min="0" max="90" step="0.5"></div>
+        <div><label for="typing_experience">Typing experience (self-rated)</label>
+          <select id="typing_experience"><option value="">—</option><option>Hunt and peck (look at keys)</option><option>Some touch typing</option>
+            <option>Confident touch typist</option></select></div>
+      </div>
+      <label for="multilingual_background">Multilingual background (languages you use and where)</label>
+      <textarea id="multilingual_background" rows="2"></textarea>
+      <label for="typing_practice">Previous typing practice or training (optional)</label>
+      <textarea id="typing_practice" rows="2"></textarea>
+      <div id="msg"></div>
+      <div class="row" style="margin-top:1rem"><button class="btn" type="submit">Save</button></div>
+    </form>
+  </div>
+</main>
+<script src="/static/js/api.js"></script>
+<script>
+const { api, $ } = Enablid;
+const FIELDS = ["age", "education_level", "study_year", "discipline", "l1", "l2", "writing_language", "multilingual_background",
+  "proficiency", "years_using_language", "typing_experience", "typing_practice"];
+(async () => {
+  await Enablid.guard(["student"]);
+  const p = await api("/api/participant/profile");
+  $("#code").textContent = p.code;
+  FIELDS.forEach(f => { if (p[f] !== null && p[f] !== undefined) $("#" + f).value = p[f]; });
+  $("#form").onsubmit = async (e) => {
+    e.preventDefault();
+    const body = {};
+    FIELDS.forEach(f => {
+      const v = $("#" + f).value.trim();
+      body[f] = v === "" ? null : (["age", "years_using_language"].includes(f) ? Number(v) : v);
+    });
+    try {
+      await api("/api/participant/profile", { method: "PUT", body });
+      location.href = Enablid.param("next") === "tasks" ? "/tasks" : "/dashboard";
+    } catch (err) { Enablid.showError("#msg", err); }
+  };
+})().catch(e => Enablid.showError("#msg", e));
+</script>
+</body>
+</html>

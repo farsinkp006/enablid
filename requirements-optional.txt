@@ -1,0 +1,5 @@
+# Parser-based syntactic measures (TAASSC-like): also run
+#   python -m spacy download en_core_web_sm
+spacy>=3.7
+# LanguageTool grammar checking (the engine used by GAMET). Needs Java 8+. Enable with USE_LANGUAGETOOL=1
+language-tool-python>=2.8

@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Research consent - Enablid</title>
+<link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body>
+<main class="narrow">
+  <div class="card">
+    <h1 id="title">Research consent</h1>
+    <p class="small muted" id="ver"></p>
+    <div id="body"></div>
+    <h3>Please confirm</h3>
+    <form id="form"><div id="items"></div>
+      <div id="msg"></div>
+      <div class="row" style="margin-top:1rem"><button class="btn" type="submit">I agree - continue</button>
+        <a class="btn secondary" href="/dashboard">Not now</a></div>
+    </form>
+  </div>
+</main>
+<script src="/static/js/api.js"></script>
+<script>
+const { api, esc, $ } = Enablid;
+const md = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").split(/\n\n+/).map(p => `<p>${p.replace(/\n/g, " ")}</p>`).join("");
+(async () => {
+  await Enablid.guard(["student"]);
+  const c = await api("/api/participant/consent");
+  $("#title").textContent = c.title;
+  $("#ver").textContent = "Consent form version " + c.version;
+  $("#body").innerHTML = md(c.body);
+  $("#items").innerHTML = Object.entries(c.items).map(([k, v]) =>
+    `<label class="check"><input type="checkbox" name="${k}"> <span>${esc(v)}${c.required.includes(k) ? "" : ' <span class="muted small">(optional)</span>'}</span></label>`).join("");
+  $("#form").onsubmit = async (e) => {
+    e.preventDefault();
+    const items = {};
+    document.querySelectorAll("#items input").forEach(i => items[i.name] = i.checked);
+    try {
+      await api("/api/participant/consent", { method: "POST", body: { items } });
+      location.href = "/profile?next=tasks";
+    } catch (err) { Enablid.showError("#msg", err); }
+  };
+})().catch(e => Enablid.showError("#msg", e));
+</script>
+</body>
+</html>

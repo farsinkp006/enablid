@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Participants - Enablid</title>
+<link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body>
+<main>
+  <h1>Participants</h1>
+  <p class="muted small">Anonymised view - participants are identified only by their participant ID.</p>
+  <div id="err"></div>
+  <div class="card">
+    <div class="row" style="margin-bottom:.5rem"><input type="text" id="q" placeholder="Filter by ID, discipline, L1, group…" style="max-width:340px">
+      <span class="muted small" id="count"></span></div>
+    <div class="table-wrap"><table><thead><tr><th>ID</th><th>Status</th><th>Group</th><th>Education</th><th>Discipline</th><th>L1</th>
+      <th>Proficiency</th><th>Consent</th><th>Baseline</th><th class="num">Paragraphs</th></tr></thead><tbody id="rows"></tbody></table></div>
+  </div>
+</main>
+<script src="/static/js/api.js"></script>
+<script>
+const { api, esc, $, statusBadge } = Enablid;
+(async () => {
+  await Enablid.guard(["researcher", "admin"]);
+  const all = await api("/api/admin/participants");
+  const draw = () => {
+    const q = $("#q").value.toLowerCase();
+    const rows = all.filter(p => !q || JSON.stringify(p).toLowerCase().includes(q));
+    $("#count").textContent = `${rows.length} of ${all.length}`;
+    $("#rows").innerHTML = rows.map(p => `<tr><td><a href="/admin-participant?code=${encodeURIComponent(p.code)}"><b>${esc(p.code)}</b></a></td>
+      <td>${statusBadge(p.status)}</td><td>${esc(p.group_label || "—")}</td><td>${esc(p.education_level || "—")}</td>
+      <td>${esc(p.discipline || "—")}</td><td>${esc(p.l1 || "—")}</td><td>${esc(p.proficiency || "—")}</td>
+      <td>${p.consent ? (p.consent.withdrawn ? '<span class="badge bad">withdrawn</span>' : `<span class="badge good">v${esc(p.consent.version)}</span>`) : '<span class="badge warn">none</span>'}</td>
+      <td>${p.baseline_done ? '<span class="badge good">done</span>' : '<span class="badge info">no</span>'}</td>
+      <td class="num">${p.paragraphs_done}</td></tr>`).join("") || `<tr><td colspan="10" class="muted">No participants.</td></tr>`;
+  };
+  $("#q").oninput = draw;
+  draw();
+})().catch(e => Enablid.showError("#err", e));
+</script>
+</body>
+</html>

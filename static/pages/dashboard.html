@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dashboard - Enablid</title>
+<link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body>
+<main>
+  <h1>Your study dashboard</h1>
+  <p class="muted" id="intro"></p>
+  <div id="err"></div>
+  <div class="grid c2">
+    <div class="card">
+      <h2>Study steps</h2>
+      <ol class="steps" id="steps"></ol>
+    </div>
+    <div class="card">
+      <h2>Your writing sessions</h2>
+      <div class="table-wrap"><table><thead><tr><th>Task</th><th>Status</th><th>Submitted</th><th></th></tr></thead>
+        <tbody id="sessions"><tr><td colspan="4" class="muted">Loading…</td></tr></tbody></table></div>
+    </div>
+  </div>
+  <div class="card">
+    <h3>Withdraw from the study</h3>
+    <p class="small muted">You can stop taking part at any time. Choose whether your data already collected should also be deleted.</p>
+    <label class="check"><input type="checkbox" id="delData"> Also delete my writing sessions and analysis results</label>
+    <button class="btn danger small" id="withdrawBtn">Withdraw</button>
+  </div>
+</main>
+<script src="/static/js/api.js"></script>
+<script>
+const { api, esc, $, statusBadge } = Enablid;
+(async () => {
+  const me = await Enablid.guard(["student"]);
+  const p = me.participant;
+  if (p.status === "withdrawn") {
+    $("#intro").innerHTML = `You have withdrawn from the study. <a href="/consent">Give consent again</a> to take part.`;
+  } else {
+    $("#intro").innerHTML = `Your participant ID is <b>${esc(p.code)}</b>. All your research data is stored under this ID.`;
+  }
+  let tasks = [], sessions = [];
+  if (p.status !== "withdrawn" && p.consented) {
+    [tasks, sessions] = await Promise.all([api("/api/tasks"), api("/api/participant/progress")]);
+  }
+  const baseline = tasks.find(t => t.task_type === "baseline");
+  const paras = tasks.filter(t => t.task_type === "paragraph");
+  const step = (done, title, desc, href, label) =>
+    `<li class="${done ? "done" : ""}"><div class="grow"><b>${title}</b><div class="small muted">${desc}</div></div>
+     ${href ? `<a class="btn small ${done ? "secondary" : ""}" href="${href}">${label}</a>` : ""}</li>`;
+  $("#steps").innerHTML =
+    step(p.consented, "Research consent", "Read the study information and agree to take part.", "/consent", p.consented ? "Review" : "Start") +
+    step(p.profile_completed, "Background information", "Language and education background (all optional).", p.consented ? "/profile" : null, p.profile_completed ? "Edit" : "Fill in") +
+    step(baseline && baseline.completed > 0, "Typing baseline", "Copy a short passage to measure your normal typing.",
+      baseline && p.consented ? `/tasks?id=${baseline.id}` : null, baseline && baseline.completed ? "Done" : "Start") +
+    step(paras.length && paras.every(t => t.completed > 0), "Paragraph writing", `${paras.filter(t => t.completed).length} of ${paras.length} writing tasks completed.`,
+      p.consented ? "/tasks" : null, "Open tasks");
+  $("#sessions").innerHTML = sessions.length ? sessions.map(s => `<tr><td>${esc(s.task_title)}</td><td>${statusBadge(s.status)}</td>
+      <td class="small">${s.submitted_at ? new Date(s.submitted_at).toLocaleString() : "—"}</td>
+      <td>${s.status === "analysed" ? `<a href="/report?uid=${s.uid}">View report</a>` :
+        s.status === "in_progress" ? `<a href="/write?task=${s.task_id}">Continue</a>` :
+        ["submitted", "processing"].includes(s.status) ? `<a href="/processing?uid=${s.uid}">Status</a>` : ""}</td></tr>`).join("")
+    : `<tr><td colspan="4" class="muted">No sessions yet.</td></tr>`;
+  $("#withdrawBtn").onclick = async () => {
+    const del = $("#delData").checked;
+    if (!confirm(del ? "Withdraw and permanently delete your writing data? This cannot be undone." : "Withdraw from the study?")) return;
+    try { await api("/api/participant/withdraw", { method: "POST", body: { delete_data: del } }); location.reload(); }
+    catch (e) { Enablid.showError("#err", e); }
+  };
+})().catch(e => Enablid.showError("#err", e));
+</script>
+</body>
+</html>

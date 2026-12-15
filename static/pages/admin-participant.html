@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Participant - Enablid</title>
+<link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body>
+<main>
+  <p class="small"><a href="/admin-participants">← Participants</a></p>
+  <div id="err"></div>
+  <h1 id="code"></h1>
+  <div class="grid c2">
+    <div class="card"><h3>Background (self-reported)</h3><div id="bg"></div></div>
+    <div class="card"><h3>Research group</h3>
+      <p class="small muted">Assign a group label (e.g. condition or cohort) to compare groups in Analytics.</p>
+      <div class="row"><input type="text" id="group" style="max-width:240px"><button class="btn small" id="saveGroup">Save</button></div>
+      <h3>Consent</h3><div id="consent"></div>
+      <div id="adminZone" class="hidden"><h3>Erase data</h3>
+        <p class="small muted">Permanently deletes this participant's sessions, keystrokes, texts and results (e.g. on a withdrawal request).</p>
+        <button class="btn danger small" id="delBtn">Delete participant data</button></div>
+    </div>
+  </div>
+  <div class="card"><h3>Writing sessions</h3><table><thead><tr><th>Task</th><th>Type</th><th>Status</th><th>Submitted</th><th class="num">Quality issues</th><th></th></tr></thead>
+    <tbody id="sessions"></tbody></table></div>
+</main>
+<script src="/static/js/api.js"></script>
+<script>
+const { api, esc, $, statusBadge } = Enablid;
+(async () => {
+  const me = await Enablid.guard(["researcher", "admin"]);
+  const code = Enablid.param("code");
+  const p = await api(`/api/admin/participants/${encodeURIComponent(code)}`);
+  $("#code").textContent = "Participant " + p.code;
+  const bg = {};
+  ["age", "education_level", "study_year", "discipline", "l1", "l2", "writing_language", "multilingual_background", "proficiency",
+    "years_using_language", "typing_experience", "typing_practice", "status", "created_at"].forEach(k => bg[k] = p[k]);
+  $("#bg").innerHTML = Enablid.kvList(bg);
+  $("#group").value = p.group_label || "";
+  $("#consent").innerHTML = p.consent ? Enablid.kvList(p.consent) : '<p class="muted">No consent recorded.</p>';
+  $("#sessions").innerHTML = p.sessions.map(s => `<tr><td>${esc(s.task)}</td><td>${esc(s.kind)}</td><td>${statusBadge(s.status)}</td>
+    <td class="small">${s.submitted_at ? new Date(s.submitted_at).toLocaleString() : "—"}</td><td class="num">${s.quality_issues}</td>
+    <td>${["analysed", "failed"].includes(s.status) ? `<a href="/report?uid=${s.uid}">Report</a>` : ""}</td></tr>`).join("")
+    || `<tr><td colspan="6" class="muted">No sessions.</td></tr>`;
+  $("#saveGroup").onclick = async () => {
+    await api(`/api/admin/participants/${encodeURIComponent(code)}`, { method: "PATCH", body: { group_label: $("#group").value.trim() || null } });
+    $("#saveGroup").textContent = "Saved";
+  };
+  if (me.role === "admin") {
+    $("#adminZone").classList.remove("hidden");
+    $("#delBtn").onclick = async () => {
+      if (!confirm(`Permanently delete all research data for ${code}? This cannot be undone.`)) return;
+      await api(`/api/admin/participants/${encodeURIComponent(code)}`, { method: "DELETE" });
+      location.href = "/admin-participants";
+    };
+  }
+})().catch(e => Enablid.showError("#err", e));
+</script>
+</body>
+</html>

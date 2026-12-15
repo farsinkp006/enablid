@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sessions - Enablid</title>
+<link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body>
+<main>
+  <h1>Writing sessions</h1>
+  <div id="err"></div>
+  <div class="card">
+    <div class="row" style="margin-bottom:.6rem">
+      <select id="status" style="max-width:200px"><option value="">All statuses</option><option>in_progress</option><option>submitted</option>
+        <option>processing</option><option>analysed</option><option>failed</option><option>abandoned</option></select>
+      <select id="task" style="max-width:280px"><option value="">All tasks</option></select>
+    </div>
+    <div class="table-wrap"><table><thead><tr><th>Participant</th><th>Task</th><th>Status</th><th>Analysis</th><th class="num">Events</th>
+      <th class="num">Quality issues</th><th>Started</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
+  </div>
+</main>
+<script src="/static/js/api.js"></script>
+<script>
+const { api, esc, $, statusBadge } = Enablid;
+async function load() {
+  const qs = new URLSearchParams();
+  if ($("#status").value) qs.set("status", $("#status").value);
+  if ($("#task").value) qs.set("task_id", $("#task").value);
+  const rows = await api("/api/admin/sessions?" + qs);
+  $("#rows").innerHTML = rows.map(s => `<tr><td><a href="/admin-participant?code=${encodeURIComponent(s.participant_code)}">${esc(s.participant_code)}</a></td>
+    <td>${esc(s.task)}</td><td>${statusBadge(s.status)}</td>
+    <td>${s.analysis_status ? statusBadge(s.analysis_status) : "—"} <span class="small muted">${esc(s.analysis_version || "")}</span>
+      ${s.error ? `<div class="small" style="color:var(--critical)">${esc(s.error)}</div>` : ""}</td>
+    <td class="num">${s.events}</td><td class="num">${s.quality_issues}</td>
+    <td class="small">${new Date(s.started_at).toLocaleString()}</td>
+    <td style="white-space:nowrap">${["analysed", "failed"].includes(s.status) ? `<a href="/report?uid=${s.uid}">Report</a> · ` : ""}
+      ${["submitted", "processing", "analysed", "failed"].includes(s.status) ? `<a href="#" data-re="${s.uid}">Re-analyse</a>` : ""}
+      ${s.status === "in_progress" ? `<a href="#" data-ab="${s.uid}">Mark abandoned</a>` : ""}</td></tr>`).join("")
+    || `<tr><td colspan="8" class="muted">No sessions.</td></tr>`;
+  document.querySelectorAll("[data-re]").forEach(a => a.onclick = async (e) => {
+    e.preventDefault(); await api(`/api/admin/sessions/${a.dataset.re}/reanalyse`, { method: "POST" }); a.textContent = "queued";
+  });
+  document.querySelectorAll("[data-ab]").forEach(a => a.onclick = async (e) => {
+    e.preventDefault(); if (!confirm("Mark this unfinished session as abandoned?")) return;
+    await api(`/api/admin/sessions/${a.dataset.ab}/abandon`, { method: "POST" }); load();
+  });
+}
+(async () => {
+  await Enablid.guard(["researcher", "admin"]);
+  const tasks = await api("/api/admin/tasks");
+  $("#task").innerHTML += tasks.map(t => `<option value="${t.id}">${esc(t.title)}</option>`).join("");
+  $("#status").value = Enablid.param("status") || "";
+  $("#status").onchange = load; $("#task").onchange = load;
+  await load();
+})().catch(e => Enablid.showError("#err", e));
+</script>
+</body>
+</html>

@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Researcher dashboard - Enablid</title>
+<link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body>
+<main>
+  <div class="row"><h1 class="spacer">Researcher dashboard</h1>
+    <button class="btn secondary small" id="reBtn" title="Recalculate all metrics from stored raw data">Recompute all analyses</button></div>
+  <div id="err"></div>
+  <div class="grid c4" id="stats" style="margin:1rem 0"></div>
+  <div class="grid c2">
+    <div class="card"><h3>Sessions by status</h3><div id="status"></div></div>
+    <div class="card"><h3>Analysis back-ends</h3><p class="small muted">Optional components detected on the server. Missing
+      components fall back to built-in methods; see the README to enable them.</p><div id="backends"></div></div>
+  </div>
+  <div class="card"><div class="row"><h3 class="spacer">Recent processing log</h3>
+    <label class="check small" style="margin:0"><input type="checkbox" id="errOnly"> errors only</label></div>
+    <div class="table-wrap"><table><tbody id="logs"></tbody></table></div></div>
+</main>
+<script src="/static/js/api.js"></script>
+<script>
+const { api, esc, fmt, $, statusBadge } = Enablid;
+async function loadLogs() {
+  const logs = await api("/api/admin/logs" + ($("#errOnly").checked ? "?level=error" : ""));
+  $("#logs").innerHTML = logs.slice(0, 40).map(l => `<tr><td class="small muted" style="white-space:nowrap">${new Date(l.at).toLocaleString()}</td>
+    <td>${statusBadge(l.level === "error" ? "failed" : "done")}</td><td class="small">${esc(l.message.split("\n")[0])}</td></tr>`).join("")
+    || `<tr><td class="muted">No log entries.</td></tr>`;
+}
+(async () => {
+  await Enablid.guard(["researcher", "admin"]);
+  const o = await api("/api/admin/overview");
+  const s = (l, v, sub = "") => `<div class="stat"><div class="label">${l}</div><div class="value">${fmt(v)}</div><div class="sub">${sub}</div></div>`;
+  $("#stats").innerHTML = s("Participants", o.participants, `${o.active_participants} active, ${o.withdrawn} withdrawn`) +
+    s("Writing sessions", o.sessions, `${o.sessions_by_status.analysed || 0} analysed`) +
+    s("Keystroke events", o.keystroke_events, "raw events stored") +
+    s("Quality warnings", o.failed_quality_checks, `analysis version ${esc(o.analysis_version)}`);
+  $("#status").innerHTML = `<table><tbody>${Object.entries(o.sessions_by_status).map(([k, v]) =>
+    `<tr><td>${statusBadge(k)}</td><td class="num">${v}</td><td><a href="/admin-sessions?status=${k}">view</a></td></tr>`).join("") ||
+    '<tr><td class="muted">No sessions yet.</td></tr>'}</tbody></table>`;
+  $("#backends").innerHTML = `<table><tbody>${Object.entries(o.backends).map(([k, v]) =>
+    `<tr><td>${esc(k)}</td><td><span class="badge ${v ? "good" : "warn"}">${v ? "available" : "not installed"}</span></td></tr>`).join("")}</tbody></table>`;
+  $("#errOnly").onchange = loadLogs;
+  await loadLogs();
+  $("#reBtn").onclick = async () => {
+    if (!confirm("Recompute metrics for all submitted sessions using the current analysis version? Raw data is not changed.")) return;
+    const r = await api("/api/admin/reanalyse-all", { method: "POST" });
+    alert(`${r.queued} sessions queued for analysis.`);
+  };
+})().catch(e => Enablid.showError("#err", e));
+</script>
+</body>
+</html>

@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Data export - Enablid</title>
+<link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body>
+<main>
+  <h1>Research data</h1>
+  <div id="err"></div>
+  <div class="grid c2">
+    <div class="card"><h3>Export anonymised datasets</h3>
+      <p class="small muted">Exports contain participant IDs only - never emails. Every export is recorded in the audit log.</p>
+      <table><tbody id="datasets"></tbody></table>
+      <div class="row" style="margin-top:.8rem"><button class="btn" id="xlsx">Excel workbook (all summary sheets)</button></div>
+    </div>
+    <div class="card"><h3>External NLP tools (TAACO, TAALES, TAASSC, GAMET)</h3>
+      <ol class="small">
+        <li><a href="#" id="zip">Download all submitted texts</a> as <code>&lt;session&gt;.txt</code> files.</li>
+        <li>Run the desktop tool on the unzipped folder.</li>
+        <li>Upload the tool's CSV output here - rows are matched to sessions by file name.</li>
+      </ol>
+      <form id="upForm" class="row">
+        <select id="tool" style="max-width:140px"><option>TAACO</option><option>TAALES</option><option>TAASSC</option><option>GAMET</option></select>
+        <input type="file" id="file" accept=".csv" required style="max-width:260px">
+        <button class="btn small" type="submit">Import</button>
+      </form>
+      <div id="upMsg"></div>
+      <p class="small muted">Until imported, built-in approximations of each tool's measures are shown in reports (marked "internal approximation").</p>
+      <button class="btn secondary small" id="rescan">Re-scan data/external folders</button>
+    </div>
+  </div>
+  <div id="adminOnly" class="hidden grid c2">
+    <div class="card"><h3>Staff accounts</h3><table><tbody id="staff"></tbody></table>
+      <form id="staffForm"><div class="grid c3">
+        <div><label for="sEmail">Email</label><input id="sEmail" type="email" required></div>
+        <div><label for="sPass">Password (10+ chars)</label><input id="sPass" type="password" minlength="10" autocomplete="new-password" required></div>
+        <div><label for="sRole">Role</label><select id="sRole"><option>researcher</option><option>admin</option></select></div></div>
+        <div id="staffMsg"></div><button class="btn small" type="submit" style="margin-top:.6rem">Add staff account</button></form></div>
+    <div class="card"><h3>Audit log</h3><div class="table-wrap" style="max-height:360px;overflow:auto"><table><tbody id="audit"></tbody></table></div></div>
+  </div>
+</main>
+<script src="/static/js/api.js"></script>
+<script>
+const { api, esc, $ } = Enablid;
+const DESC = { participants: "Background information per participant ID", sessions: "Session list with status and timing",
+  features: "One row per analysed session: combined process + product features (for statistics/ML)",
+  keystrokes: "Raw keystroke and text-change events (large)", texts: "Final submitted texts",
+  typing: "All keystroke metrics (flattened)", linguistic: "All linguistic metrics (flattened)",
+  external: "TAACO / TAALES / TAASSC / GAMET results", quality: "Data quality check results" };
+(async () => {
+  const me = await Enablid.guard(["researcher", "admin"]);
+  const ds = await api("/api/admin/export/datasets");
+  $("#datasets").innerHTML = ds.map(d => `<tr><td><b>${d}</b><div class="small muted">${DESC[d] || ""}</div></td>
+    <td><button class="btn small secondary" data-ds="${d}">CSV</button></td></tr>`).join("");
+  document.querySelectorAll("[data-ds]").forEach(b => b.onclick = () => Enablid.download(`/api/admin/export/${b.dataset.ds}.csv`, `enablid_${b.dataset.ds}.csv`).catch(e => Enablid.showError("#err", e)));
+  $("#xlsx").onclick = () => Enablid.download("/api/admin/export/workbook.xlsx", "enablid_research_data.xlsx").catch(e => Enablid.showError("#err", e));
+  $("#zip").onclick = (e) => { e.preventDefault(); Enablid.download("/api/admin/export/texts.zip", "enablid_texts.zip"); };
+  $("#upForm").onsubmit = async (e) => {
+    e.preventDefault();
+    const form = new FormData(); form.append("file", $("#file").files[0]);
+    try {
+      const r = await api(`/api/admin/external/${$("#tool").value}`, { method: "POST", form });
+      $("#upMsg").innerHTML = `<div class="alert ok">${esc(r.tool)}: ${r.rows} rows read, ${r.matched_sessions} matched to sessions.</div>`;
+    } catch (err) { Enablid.showError("#upMsg", err); }
+  };
+  $("#rescan").onclick = async () => {
+    const r = await api("/api/admin/external-rescan", { method: "POST" });
+    $("#upMsg").innerHTML = `<div class="alert info">${r.length ? r.map(x => `${x.tool}: ${x.matched_sessions} matched`).join("; ") : "No CSV files found in data/external/&lt;TOOL&gt;/"}</div>`;
+  };
+  if (me.role === "admin") {
+    $("#adminOnly").classList.remove("hidden");
+    const loadStaff = async () => {
+      const s = await api("/api/admin/users");
+      $("#staff").innerHTML = s.map(u => `<tr><td>${esc(u.email)}</td><td>${esc(u.role)}</td></tr>`).join("");
+    };
+    await loadStaff();
+    const a = await api("/api/admin/audit");
+    $("#audit").innerHTML = a.map(x => `<tr><td class="small muted" style="white-space:nowrap">${new Date(x.at).toLocaleString()}</td>
+      <td class="small">user ${x.user_id ?? "—"}</td><td class="small">${esc(x.action)}</td><td class="small muted">${esc(JSON.stringify(x.details))}</td></tr>`).join("");
+    $("#staffForm").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        await api("/api/admin/users", { method: "POST", body: { email: $("#sEmail").value, password: $("#sPass").value, role: $("#sRole").value } });
+        $("#staffForm").reset(); $("#staffMsg").innerHTML = '<div class="alert ok">Account created.</div>'; loadStaff();
+      } catch (err) { Enablid.showError("#staffMsg", err); }
+    };
+  }
+})().catch(e => Enablid.showError("#err", e));
+</script>
+</body>
+</html>

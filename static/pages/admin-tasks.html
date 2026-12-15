@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Writing tasks - Enablid</title>
+<link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body>
+<main>
+  <h1>Writing tasks and prompts</h1>
+  <div id="err"></div>
+  <div class="grid c2">
+    <div class="card"><h3>Tasks</h3><table><thead><tr><th>Title</th><th>Type</th><th>Active</th><th class="num">Sessions</th><th></th></tr></thead>
+      <tbody id="rows"></tbody></table>
+      <button class="btn secondary small" id="newBtn" style="margin-top:.8rem">+ New task</button></div>
+    <div class="card"><h3 id="formTitle">New task</h3>
+      <form id="form">
+        <label for="title">Title</label><input id="title" type="text" required>
+        <label for="task_type">Type</label>
+        <select id="task_type"><option value="paragraph">Paragraph writing</option><option value="baseline">Typing baseline (copy task)</option></select>
+        <label for="prompt">Prompt / topic (for a baseline: the passage to copy)</label><textarea id="prompt" rows="4" required></textarea>
+        <label for="instructions">Instructions shown to participants</label><textarea id="instructions" rows="3"></textarea>
+        <div class="grid c3">
+          <div><label for="min_words">Min words</label><input id="min_words" type="number" min="0" value="0"></div>
+          <div><label for="max_words">Max words</label><input id="max_words" type="number" min="1"></div>
+          <div><label for="time_limit_sec">Time limit (s)</label><input id="time_limit_sec" type="number" min="10"></div>
+          <div><label for="sort_order">Order</label><input id="sort_order" type="number" value="0"></div>
+        </div>
+        <label class="check"><input type="checkbox" id="allow_paste"> Allow pasting</label>
+        <label class="check"><input type="checkbox" id="allow_repeat"> Allow repeated sessions (same participant, multiple times)</label>
+        <label class="check"><input type="checkbox" id="is_active" checked> Active (visible to participants)</label>
+        <div id="msg"></div>
+        <button class="btn" type="submit">Save task</button>
+      </form>
+    </div>
+  </div>
+</main>
+<script src="/static/js/api.js"></script>
+<script>
+const { api, esc, $ } = Enablid;
+let tasks = [], editing = null;
+const NUM = ["min_words", "max_words", "time_limit_sec", "sort_order"], BOOL = ["allow_paste", "allow_repeat", "is_active"];
+function fill(t) {
+  editing = t ? t.id : null;
+  $("#formTitle").textContent = t ? `Edit: ${t.title}` : "New task";
+  ["title", "task_type", "prompt", "instructions", ...NUM].forEach(k => $("#" + k).value = t ? (t[k] ?? "") : (k === "task_type" ? "paragraph" : NUM.includes(k) && ["min_words", "sort_order"].includes(k) ? 0 : ""));
+  BOOL.forEach(k => $("#" + k).checked = t ? !!t[k] : k === "is_active");
+}
+async function load() {
+  tasks = await api("/api/admin/tasks");
+  $("#rows").innerHTML = tasks.map(t => `<tr><td>${esc(t.title)}</td><td>${esc(t.task_type)}</td>
+    <td>${t.is_active ? '<span class="badge good">yes</span>' : '<span class="badge info">no</span>'}</td><td class="num">${t.sessions}</td>
+    <td><a href="#" data-id="${t.id}">Edit</a></td></tr>`).join("");
+  document.querySelectorAll("[data-id]").forEach(a => a.onclick = (e) => { e.preventDefault(); fill(tasks.find(t => t.id == a.dataset.id)); });
+}
+(async () => {
+  await Enablid.guard(["researcher", "admin"]);
+  await load(); fill(null);
+  $("#newBtn").onclick = () => fill(null);
+  $("#form").onsubmit = async (e) => {
+    e.preventDefault();
+    const body = {};
+    ["title", "task_type", "prompt", "instructions"].forEach(k => body[k] = $("#" + k).value);
+    NUM.forEach(k => body[k] = $("#" + k).value === "" ? (["min_words", "sort_order"].includes(k) ? 0 : null) : Number($("#" + k).value));
+    BOOL.forEach(k => body[k] = $("#" + k).checked);
+    try {
+      await api(editing ? `/api/admin/tasks/${editing}` : "/api/admin/tasks", { method: editing ? "PUT" : "POST", body });
+      $("#msg").innerHTML = '<div class="alert ok">Saved.</div>';
+      await load();
+    } catch (err) { Enablid.showError("#msg", err); }
+  };
+})().catch(e => Enablid.showError("#err", e));
+</script>
+</body>
+</html>

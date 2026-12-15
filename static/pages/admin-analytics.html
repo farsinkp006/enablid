@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Analytics - Enablid</title>
+<link rel="stylesheet" href="/static/css/app.css">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+</head>
+<body>
+<main>
+  <h1>Research analytics</h1>
+  <p class="muted small">Aggregated across analysed paragraph sessions (withdrawn participants excluded). All results are exploratory.</p>
+  <div class="row card" style="padding:.7rem 1rem">
+    <label for="task" style="margin:0">Task</label><select id="task" style="max-width:260px"><option value="">All paragraph tasks</option></select>
+    <label for="method" style="margin:0">Correlation</label><select id="method" style="max-width:140px"><option>pearson</option><option>spearman</option></select>
+    <span class="muted small" id="n"></span>
+  </div>
+  <div id="err"></div>
+  <div class="tabs" id="tabs">
+    <button class="active" data-t="rel">Process × product</button><button data-t="corr">Correlation heatmap</button>
+    <button data-t="desc">Descriptive statistics</button><button data-t="groups">Group comparison</button><button data-t="clusters">Clustering</button>
+  </div>
+  <section id="rel"><div class="grid c2" id="relGrid"></div></section>
+  <section id="corr" class="hidden"><div class="card"><p class="small muted">Choose features (default: a balanced set of process and product features).</p>
+    <div id="featPick" class="row small"></div><button class="btn small" id="corrBtn" style="margin-top:.6rem">Update heatmap</button></div><div id="corrOut"></div></section>
+  <section id="desc" class="hidden"><div class="card table-wrap"><table><thead><tr><th>Feature</th><th class="num">n</th><th class="num">Mean</th>
+    <th class="num">Median</th><th class="num">SD</th><th class="num">Min</th><th class="num">Q1</th><th class="num">Q3</th><th class="num">Max</th></tr></thead>
+    <tbody id="descRows"></tbody></table></div></section>
+  <section id="groups" class="hidden"><div class="card row"><label for="groupBy" style="margin:0">Group by</label>
+    <select id="groupBy" style="max-width:240px"></select></div><div id="groupOut"></div></section>
+  <section id="clusters" class="hidden"><div class="card row"><label for="k" style="margin:0">Clusters (k)</label>
+    <input id="k" type="number" min="2" max="8" value="3" style="max-width:90px"><button class="btn small" id="clBtn">Run k-means</button>
+    <span class="small muted">Features are z-scored; points are projected onto the first two principal components.</span></div>
+    <div id="clOut" class="grid c2"></div></section>
+</main>
+<script src="/static/js/api.js"></script>
+<script src="/static/js/charts.js"></script>
+<script>
+const { api, esc, fmt, $ } = Enablid;
+const DEFAULT_CORR = ["cpm", "iki_mean", "pause_time_pct", "burst_mean_chars", "deleted_to_typed", "words", "mean_sentence_length",
+  "mtld", "lexical_density", "content_word_zipf", "clauses_per_sentence", "errors_per_100_words", "adjacent_cosine", "prompt_similarity"];
+let keys = [], background = [];
+const q = (extra = {}) => {
+  const s = new URLSearchParams({ method: $("#method").value, ...extra });
+  if ($("#task").value) s.set("task_id", $("#task").value);
+  return s.toString();
+};
+document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("active", x === b));
+  ["rel", "corr", "desc", "groups", "clusters"].forEach(id => $("#" + id).classList.toggle("hidden", id !== b.dataset.t));
+});
+
+async function loadRel() {
+  const r = await api("/api/admin/stats/relationships?" + q());
+  const g = $("#relGrid"); g.innerHTML = "";
+  r.relationships.forEach(rel => Charts.scatter(g, { title: rel.label,
+    subtitle: `r = ${fmt(rel.r, 3)}, n = ${rel.n}${rel.p !== null && rel.p !== undefined ? `, p = ${fmt(rel.p, 4)}` : ""} (${r.method})`,
+    series: [{ label: "session", points: rel.points }], xTitle: rel.x, yTitle: rel.y }));
+  g.insertAdjacentHTML("beforeend", `<p class="small muted">${esc(r.note)}</p>`);
+}
+async function loadCorr() {
+  const chosen = [...document.querySelectorAll("#featPick input:checked")].map(i => i.value);
+  const r = await api("/api/admin/stats/correlations?" + q({ keys: chosen.join(",") }));
+  $("#corrOut").innerHTML = "";
+  Charts.heatmap($("#corrOut"), { title: `Correlation matrix (${r.method}, n = ${r.n})`, subtitle: "Blue = positive, red = negative. Hover a cell for the value.",
+    rowLabels: r.keys, colLabels: r.keys, matrix: r.matrix, diverging: true });
+}
+async function loadDesc() {
+  const d = await api("/api/admin/stats/descriptives?" + q());
+  $("#descRows").innerHTML = Object.entries(d).map(([k, v]) => `<tr><td>${esc(k)}</td>${["n", "mean", "median", "sd", "min", "q1", "q3", "max"]
+    .map(c => `<td class="num">${fmt(v[c], 3)}</td>`).join("")}</tr>`).join("");
+}
+async function loadGroups() {
+  const r = await api("/api/admin/stats/groups?" + q({ by: $("#groupBy").value }));
+  const groups = Object.keys(r.groups);
+  $("#groupOut").innerHTML = `<div class="card table-wrap"><p class="small muted">Groups: ${groups.map(g => `${esc(g)} (n=${r.groups[g]})`).join(", ")}.
+    F and η² from one-way ANOVA; interpret with small samples in mind.</p><table><thead><tr><th>Feature</th>${groups.map(g => `<th class="num">${esc(g)}<br><span class="muted">mean (SD)</span></th>`).join("")}
+    <th class="num">F</th><th class="num">η²</th></tr></thead><tbody>${Object.entries(r.features).map(([k, v]) => `<tr><td>${esc(k)}</td>
+    ${groups.map(g => `<td class="num">${v[g] ? `${fmt(v[g].mean, 2)} (${fmt(v[g].sd, 2)})` : "—"}</td>`).join("")}
+    <td class="num">${fmt(v._anova?.F, 2)}</td><td class="num">${fmt(v._anova?.eta_squared, 3)}</td></tr>`).join("")}</tbody></table></div>`;
+}
+async function loadClusters() {
+  const r = await api("/api/admin/stats/clusters?" + q({ k: $("#k").value }));
+  const out = $("#clOut"); out.innerHTML = "";
+  if (r.error) { out.innerHTML = `<div class="alert info">${esc(r.error)} (currently ${r.n}).</div>`; return; }
+  const series = [...Array(r.k).keys()].map(c => ({ label: `Cluster ${c + 1}`, points: r.points.filter(p => p.cluster === c).map(p => [p.x, p.y, p.id]) }));
+  if (r.k <= 3) {
+    Charts.scatter(out, { title: "Sessions in principal-component space", subtitle: `PC1 ${fmt(100 * r.explained_variance_2d[0], 1)}% · PC2 ${fmt(100 * r.explained_variance_2d[1], 1)}% of variance · silhouette ${fmt(r.silhouette, 3)}`,
+      series, xTitle: "PC1", yTitle: "PC2", extraLabel: "participant" });
+  } else {
+    out.insertAdjacentHTML("beforeend", `<div class="card"><p class="small muted">With more than 3 clusters the chart is shown as one panel per cluster so colours stay distinguishable.</p></div>`);
+    series.forEach(s => Charts.scatter(out, { title: s.label, series: [s], xTitle: "PC1", yTitle: "PC2", extraLabel: "participant" }));
+  }
+  out.insertAdjacentHTML("beforeend", `<div class="card"><h3>Cluster profiles</h3>${r.cluster_profiles.map(c => `<p><b>Cluster ${c.cluster + 1}</b> (${c.size} sessions):
+    ${c.distinctive_features.map(f => `${esc(f.feature)} ${f.z > 0 ? "above" : "below"} average (z ${fmt(f.z, 2)})`).join("; ")}</p>`).join("")}
+    <p class="small muted">${esc(r.note)}</p></div>`);
+}
+async function reloadAll() {
+  const f = await api("/api/admin/features" + ($("#task").value ? `?task_id=${$("#task").value}` : ""));
+  $("#n").textContent = `${f.rows.length} analysed sessions from ${new Set(f.rows.map(r => r.participant_code)).size} participants`;
+  await Promise.all([loadRel(), loadCorr(), loadDesc(), loadGroups()]);
+}
+(async () => {
+  await Enablid.guard(["researcher", "admin"]);
+  const [f, tasks] = await Promise.all([api("/api/admin/features"), api("/api/admin/tasks")]);
+  keys = f.keys; background = f.background;
+  $("#task").innerHTML += tasks.filter(t => t.task_type === "paragraph").map(t => `<option value="${t.id}">${esc(t.title)}</option>`).join("");
+  $("#featPick").innerHTML = keys.map(k => `<label class="check" style="margin:.1rem .4rem"><input type="checkbox" value="${k}" ${DEFAULT_CORR.includes(k) ? "checked" : ""}>${esc(k)}</label>`).join("");
+  $("#groupBy").innerHTML = background.filter(b => b !== "participant_code").map(b => `<option>${b}</option>`).join("");
+  $("#task").onchange = reloadAll; $("#method").onchange = () => Promise.all([loadRel(), loadCorr()]);
+  $("#corrBtn").onclick = loadCorr; $("#groupBy").onchange = loadGroups; $("#clBtn").onclick = loadClusters;
+  await reloadAll();
+  await loadClusters();
+})().catch(e => Enablid.showError("#err", e));
+</script>
+</body>
+</html>

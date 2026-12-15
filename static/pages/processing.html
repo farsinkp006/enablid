@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Analysing - Enablid</title>
+<link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body>
+<main class="narrow">
+  <div class="card" style="text-align:center">
+    <h1>Thank you - your text was submitted</h1>
+    <p class="muted" id="state">Analysing your typing behaviour and text…</p>
+    <ul class="small muted" style="text-align:left;display:inline-block">
+      <li>Keystroke timing, pauses and bursts</li><li>Revisions and corrections</li>
+      <li>Vocabulary, grammar and sentence structure</li><li>Cohesion and topic relevance</li>
+    </ul>
+    <div id="err"></div>
+  </div>
+</main>
+<script src="/static/js/api.js"></script>
+<script>
+const { api, $ } = Enablid;
+(async () => {
+  await Enablid.guard(["student", "researcher", "admin"]);
+  const uid = Enablid.param("uid");
+  for (let i = 0; i < 120; i++) {
+    const s = await api(`/api/sessions/${uid}/status`);
+    if (s.analysis_status === "done") { location.href = `/report?uid=${uid}`; return; }
+    if (s.analysis_status === "failed") {
+      $("#state").textContent = "The analysis could not be completed. Your data has been saved and a researcher will re-run it.";
+      return;
+    }
+    await new Promise(r => setTimeout(r, 1500));
+  }
+  $("#state").innerHTML = 'This is taking longer than usual. You can return to the <a href="/dashboard">dashboard</a> and open the report later.';
+})().catch(e => Enablid.showError("#err", e));
+</script>
+</body>
+</html>

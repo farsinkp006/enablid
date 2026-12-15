@@ -1,0 +1,9 @@
+fastapi>=0.115
+uvicorn[standard]>=0.30
+sqlalchemy>=2.0
+numpy>=1.26
+openpyxl>=3.1
+python-multipart>=0.0.9
+# Recommended NLP back-ends (pure Python):
+wordfreq>=3.1
+pyspellchecker>=0.8

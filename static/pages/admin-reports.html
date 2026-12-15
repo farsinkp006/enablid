@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Research reports - Enablid</title>
+<link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body>
+<main>
+  <h1>Research reports</h1>
+  <p class="muted small">A report is a dated snapshot of the aggregated statistics, kept so results can be cited and compared over time.</p>
+  <div id="err"></div>
+  <div class="grid c2 no-print">
+    <div class="card"><h3>Generate a report</h3><form id="form">
+      <label for="title">Title</label><input id="title" type="text" required placeholder="e.g. Pilot study - December">
+      <div class="grid c3">
+        <div><label for="task">Task</label><select id="task"><option value="">All paragraph tasks</option></select></div>
+        <div><label for="method">Correlation</label><select id="method"><option>pearson</option><option>spearman</option></select></div>
+        <div><label for="k">Clusters</label><input id="k" type="number" min="2" max="8" value="3"></div>
+      </div>
+      <label for="groupBy">Compare groups by</label>
+      <select id="groupBy"><option>group_label</option><option>education_level</option><option>discipline</option><option>l1</option>
+        <option>proficiency</option><option>typing_experience</option></select>
+      <button class="btn" type="submit" style="margin-top:.8rem">Generate</button></form></div>
+    <div class="card"><h3>Saved reports</h3><table><tbody id="list"></tbody></table></div>
+  </div>
+  <div id="view"></div>
+</main>
+<script src="/static/js/api.js"></script>
+<script>
+const { api, esc, fmt, $ } = Enablid;
+async function loadList() {
+  const r = await api("/api/admin/reports");
+  $("#list").innerHTML = r.map(x => `<tr><td><a href="#" data-id="${x.id}">${esc(x.title)}</a></td><td class="small muted">${new Date(x.created_at).toLocaleString()}</td>
+    <td class="num small">${x.n_sessions} sessions</td></tr>`).join("") || '<tr><td class="muted">No reports yet.</td></tr>';
+  document.querySelectorAll("[data-id]").forEach(a => a.onclick = (e) => { e.preventDefault(); show(a.dataset.id); });
+}
+async function show(id) {
+  const r = await api(`/api/admin/reports/${id}`), c = r.content;
+  const desc = Object.entries(c.descriptives).filter(([, v]) => v.n);
+  $("#view").innerHTML = `<div class="card"><div class="row"><h2 class="spacer" style="margin:0">${esc(r.title)}</h2>
+    <button class="btn secondary small no-print" onclick="window.print()">Print / save PDF</button></div>
+    <p class="muted small">Generated ${new Date(r.created_at).toLocaleString()} · ${c.n_sessions} sessions from ${c.n_participants} participants ·
+    analysis v${esc(c.analysis_version)} · ${esc(r.params.method)} correlations</p>
+    <h3>Process × product relationships</h3><table><thead><tr><th>Relationship</th><th class="num">r</th><th class="num">p</th><th class="num">n</th></tr></thead>
+    <tbody>${c.relationships.map(x => `<tr><td>${esc(x.label)}</td><td class="num">${fmt(x.r, 3)}</td><td class="num">${fmt(x.p, 4)}</td><td class="num">${x.n}</td></tr>`).join("")}</tbody></table>
+    <h3>Descriptive statistics</h3><div class="table-wrap"><table><thead><tr><th>Feature</th><th class="num">n</th><th class="num">Mean</th><th class="num">SD</th><th class="num">Median</th><th class="num">Min</th><th class="num">Max</th></tr></thead>
+    <tbody>${desc.map(([k, v]) => `<tr><td>${esc(k)}</td><td class="num">${v.n}</td><td class="num">${fmt(v.mean, 3)}</td><td class="num">${fmt(v.sd, 3)}</td><td class="num">${fmt(v.median, 3)}</td><td class="num">${fmt(v.min, 3)}</td><td class="num">${fmt(v.max, 3)}</td></tr>`).join("")}</tbody></table></div>
+    <h3>Clusters</h3>${c.clusters.error ? `<p class="muted">${esc(c.clusters.error)}</p>` : `<p class="small">k = ${c.clusters.k}, silhouette ${fmt(c.clusters.silhouette, 3)}</p>
+      ${c.clusters.cluster_profiles.map(p => `<p class="small"><b>Cluster ${p.cluster + 1}</b> (${p.size}): ${p.distinctive_features.map(f => `${esc(f.feature)} z=${fmt(f.z, 2)}`).join(", ")}</p>`).join("")}`}
+    <p class="disclaimer">Exploratory research summary. Indicators describe writing behaviour and text features; they are not measures of intelligence, cognitive ability or mental state.</p></div>`;
+}
+(async () => {
+  await Enablid.guard(["researcher", "admin"]);
+  const tasks = await api("/api/admin/tasks");
+  $("#task").innerHTML += tasks.filter(t => t.task_type === "paragraph").map(t => `<option value="${t.id}">${esc(t.title)}</option>`).join("");
+  await loadList();
+  $("#form").onsubmit = async (e) => {
+    e.preventDefault();
+    const body = { title: $("#title").value, task_id: $("#task").value ? Number($("#task").value) : null, method: $("#method").value,
+      k: Number($("#k").value), group_by: $("#groupBy").value };
+    try { const r = await api("/api/admin/reports", { method: "POST", body }); await loadList(); show(r.id); }
+    catch (err) { Enablid.showError("#err", err); }
+  };
+})().catch(e => Enablid.showError("#err", e));
+</script>
+</body>
+</html>

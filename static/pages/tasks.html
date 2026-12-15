@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Writing tasks - Enablid</title>
+<link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body>
+<main class="narrow">
+  <div id="err"></div>
+  <div id="list"></div>
+  <div id="detail" class="hidden card">
+    <p class="small muted"><a href="/tasks">← All tasks</a></p>
+    <h1 id="tTitle"></h1>
+    <h3>Instructions</h3>
+    <p id="tInstr"></p>
+    <div id="tPrompt"></div>
+    <ul class="small muted" id="tRules"></ul>
+    <div class="alert info small">Your typing (keys, timing, pauses and edits) is recorded <b>only inside the writing box</b>
+      on the next page. Try to write in one sitting, without switching to other windows.</div>
+    <a class="btn" id="startBtn">Start task</a>
+  </div>
+</main>
+<script src="/static/js/api.js"></script>
+<script>
+const { api, esc, $ } = Enablid;
+(async () => {
+  const me = await Enablid.guard(["student"]);
+  if (!me.participant.consented) { location.href = "/consent"; return; }
+  const tasks = await api("/api/tasks");
+  const id = Number(Enablid.param("id"));
+  if (id) {
+    const t = tasks.find(x => x.id === id);
+    if (!t) throw new Error("Task not found");
+    $("#detail").classList.remove("hidden");
+    $("#tTitle").textContent = t.title;
+    $("#tInstr").textContent = t.instructions;
+    $("#tPrompt").innerHTML = t.task_type === "baseline"
+      ? `<p class="muted small">You will copy a short passage.</p>`
+      : `<h3>Topic</h3><div class="prompt">${esc(t.prompt)}</div>`;
+    const rules = [];
+    if (t.min_words) rules.push(`Write at least ${t.min_words} words${t.max_words ? ` (at most ${t.max_words})` : ""}.`);
+    if (t.time_limit_sec) rules.push(`Time limit: ${Math.round(t.time_limit_sec / 60)} minutes.`);
+    if (!t.allow_paste) rules.push("Copying and pasting are disabled.");
+    $("#tRules").innerHTML = rules.map(r => `<li>${r}</li>`).join("");
+    $("#startBtn").href = `/write?task=${t.id}`;
+    $("#startBtn").textContent = t.in_progress ? "Continue task" : "Start task";
+    if (t.locked) { $("#startBtn").outerHTML = `<p class="alert info">Complete the typing baseline first.</p>`; }
+    else if (!t.available && !t.in_progress) { $("#startBtn").outerHTML = `<p class="alert ok">You have completed this task.</p>`; }
+    return;
+  }
+  $("#list").innerHTML = `<h1>Writing tasks</h1><p class="muted">Start with the typing baseline, then complete the paragraph tasks.</p>` +
+    tasks.map(t => `<div class="card"><div class="row"><div class="spacer"><h3 style="margin:0">${esc(t.title)}</h3>
+      <div class="small muted">${t.task_type === "baseline" ? "Typing baseline (copy task)" : esc(t.prompt)}</div></div>
+      ${t.completed ? '<span class="badge good">completed</span>' : t.in_progress ? '<span class="badge warn">in progress</span>' : ""}
+      ${t.locked ? '<span class="badge info">after baseline</span>' :
+        (t.available || t.in_progress) ? `<a class="btn small" href="/tasks?id=${t.id}">${t.in_progress ? "Continue" : "Open"}</a>` : ""}</div></div>`).join("")
+    || `<p class="muted">No tasks are available yet.</p>`;
+})().catch(e => Enablid.showError("#err", e));
+</script>
+</body>
+</html>

@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Writing task - Enablid</title>
+<link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body>
+<main>
+  <div id="err"></div>
+  <div class="writer hidden" id="ui">
+    <div>
+      <h1 id="title"></h1>
+      <p class="muted small" id="instr"></p>
+      <div id="promptBox"></div>
+      <label for="editor" id="editorLabel">Your text</label>
+      <textarea id="editor" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off"></textarea>
+      <div class="row" style="margin-top:.6rem">
+        <span class="save-state" id="saveState">Recording starts when you type.</span>
+        <span class="spacer"></span>
+        <button class="btn" id="submitBtn">Submit</button>
+      </div>
+    </div>
+    <aside>
+      <div class="card">
+        <div class="small muted">Time</div>
+        <div class="timer" id="timer">0:00</div>
+        <div class="small muted" id="limit"></div>
+      </div>
+      <div class="card">
+        <div class="small muted">Words</div>
+        <div class="timer" id="wc">0</div>
+        <div class="small muted" id="wcTarget"></div>
+      </div>
+      <div class="card small muted">Spell-check and autocorrect are switched off so the recording reflects your own typing.
+        Your work is saved automatically - if the page reloads, you can continue where you left off.</div>
+    </aside>
+  </div>
+</main>
+<script src="/static/js/api.js"></script>
+<script src="/static/js/recorder.js"></script>
+<script>
+const { api, esc, $ } = Enablid;
+(async () => {
+  const me = await Enablid.guard(["student"]);
+  if (!me.participant.consented) { location.href = "/consent"; return; }
+  const taskId = Number(Enablid.param("task"));
+  const s = await api("/api/sessions", { method: "POST", body: { task_id: taskId, client_info: {
+    userAgent: navigator.userAgent, language: navigator.language, screen: `${screen.width}x${screen.height}`,
+    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone } } });
+  const t = s.task;
+  $("#ui").classList.remove("hidden");
+  $("#title").textContent = t.title;
+  $("#instr").textContent = t.instructions;
+  if (t.task_type === "baseline") {
+    $("#promptBox").innerHTML = `<div class="copy-text" aria-label="Passage to copy">${esc(t.prompt)}</div>`;
+    $("#editorLabel").textContent = "Type the passage here";
+    $("#editor").style.minHeight = "180px";
+  } else {
+    $("#promptBox").innerHTML = `<div class="prompt"><b>Topic:</b> ${esc(t.prompt)}</div>`;
+  }
+  const ed = $("#editor");
+  ed.value = s.draft || "";
+  const rec = new KeystrokeRecorder(ed, { uid: s.uid, lastSeq: s.last_seq, lastT: s.last_t, allowPaste: t.allow_paste,
+    onSaveState: (m) => $("#saveState").textContent = m });
+  if (s.resumed) $("#saveState").textContent = "Session resumed - your earlier work has been restored.";
+  ed.focus();
+
+  const words = () => (ed.value.trim().match(/\S+/g) || []).length;
+  const minW = t.task_type === "paragraph" ? (t.min_words || 0) : 0;
+  $("#wcTarget").textContent = minW ? `Target: at least ${minW}${t.max_words ? `, at most ${t.max_words}` : ""}` : "";
+  if (t.time_limit_sec) $("#limit").textContent = `Limit: ${Math.round(t.time_limit_sec / 60)} min`;
+  const upd = () => { $("#wc").textContent = words(); };
+  ed.addEventListener("input", upd); upd();
+
+  let autoSubmitted = false;
+  setInterval(() => {
+    const sec = Math.floor(rec.now() / 1000);
+    $("#timer").textContent = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
+    if (t.time_limit_sec && sec >= t.time_limit_sec && !autoSubmitted) { autoSubmitted = true; doSubmit(true); }
+  }, 500);
+
+  async function doSubmit(force = false) {
+    if (!ed.value.trim()) { $("#saveState").textContent = "Please write something before submitting."; return; }
+    if (!force && minW && words() < minW && !confirm(`You have written ${words()} words (target ${minW}). Submit anyway?`)) return;
+    if (!force && !confirm("Submit your text? You will not be able to change it afterwards.")) return;
+    $("#submitBtn").disabled = true;
+    ed.readOnly = true;
+    try {
+      const r = await rec.submit();
+      location.href = `/processing?uid=${r.uid}`;
+    } catch (e) {
+      $("#submitBtn").disabled = false; ed.readOnly = false;
+      Enablid.showError("#err", e);
+    }
+  }
+  $("#submitBtn").onclick = () => doSubmit(false);
+})().catch(e => Enablid.showError("#err", e));
+</script>
+</body>
+</html>
