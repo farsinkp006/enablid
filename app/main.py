@@ -65,7 +65,7 @@ async def value_error(_request: Request, exc: ValueError):
 
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
-PAGES = {"", "dashboard", "profile", "consent", "tasks", "write", "processing", "report", "admin",
+PAGES = {"", "invite", "dashboard", "profile", "consent", "tasks", "write", "processing", "report", "admin",
          "admin-participants", "admin-participant", "admin-tasks", "admin-sessions", "admin-analytics",
          "admin-export", "admin-reports"}
 

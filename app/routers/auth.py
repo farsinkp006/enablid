@@ -8,6 +8,8 @@ from ..consent import CONSENT_VERSION
 from ..db import get_db
 from ..deps import current_user
 from ..models import ConsentRecord, Participant, User
+from ..invites import find_valid
+from ..models import utcnow
 from ..security import create_token, hash_password, new_participant_code, verify_password
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -64,3 +66,29 @@ def me(user: User = Depends(current_user), db: Session = Depends(get_db)):
                               and consent.consent_version == CONSENT_VERSION),
         }
     return out
+
+
+@router.get("/invite/{token}")
+def check_invite(token: str, db: Session = Depends(get_db)):
+    inv = find_valid(db, token)
+    if not inv:
+        raise HTTPException(404, "This invite link is invalid, already used or expired")
+    return {"role": inv.role, "label": inv.label, "expires_at": inv.expires_at.isoformat()}
+
+
+@router.post("/invite/{token}")
+def redeem_invite(token: str, body: Credentials, db: Session = Depends(get_db)):
+    inv = find_valid(db, token)
+    if not inv:
+        raise HTTPException(404, "This invite link is invalid, already used or expired")
+    email = body.email.strip().lower()
+    if "@" not in email:
+        raise HTTPException(400, "Enter a valid email address")
+    if db.query(User).filter_by(email=email).first():
+        raise HTTPException(409, "An account with this email already exists")
+    user = User(email=email, password_hash=hash_password(body.password), role=inv.role)
+    db.add(user)
+    db.flush()
+    inv.used_at, inv.used_by = utcnow(), user.id
+    db.commit()
+    return {"token": create_token(user.id, user.role), "role": user.role}

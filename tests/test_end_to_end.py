@@ -169,3 +169,19 @@ def test_pages_served(client):
     for p in ("/", "/dashboard", "/write", "/report", "/admin", "/admin-analytics"):
         assert client.get(p).status_code == 200
     assert client.get("/nope").status_code == 404
+
+
+def test_staff_invite(client):
+    tok = client.post("/api/auth/login", json={"email": "admin@example.test", "password": "admin-password-123"}).json()["token"]
+    r = client.post("/api/admin/invites", json={"role": "researcher"}, headers=auth(tok)).json()
+    token = r["path"].split("token=")[1]
+    assert client.get(f"/api/auth/invite/{token}").json()["role"] == "researcher"
+    r = client.post(f"/api/auth/invite/{token}", json={"email": "team1@example.test", "password": "team-member-pass"})
+    assert r.status_code == 200 and r.json()["role"] == "researcher"
+    assert client.get("/api/admin/overview", headers=auth(r.json()["token"])).status_code == 200
+    # one-time use, and students cannot create invites
+    assert client.post(f"/api/auth/invite/{token}", json={"email": "team2@example.test", "password": "team-member-pass"}).status_code == 404
+    assert client.get("/api/auth/invite/not-a-token").status_code == 404
+    st = register(client, "curious@example.test")["token"]
+    assert client.post("/api/admin/invites", json={"role": "admin"}, headers=auth(st)).status_code == 403
+    assert client.get("/invite").status_code == 200

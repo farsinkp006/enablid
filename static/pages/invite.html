@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Join the research team - Enablid</title>
+<link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body>
+<main class="narrow">
+  <div class="hero" style="padding-bottom:1rem"><h1>Enab<span style="color:var(--accent)">lid</span></h1></div>
+  <div class="card" style="max-width:460px;margin:0 auto">
+    <h2 style="margin-top:0">Create your team account</h2>
+    <div id="state" class="muted small">Checking your invite…</div>
+    <form id="form" class="hidden">
+      <label for="email">Your email</label>
+      <input id="email" type="email" autocomplete="username" required>
+      <label for="password">Choose a password (at least 10 characters)</label>
+      <input id="password" type="password" autocomplete="new-password" minlength="10" required>
+      <label for="password2">Repeat password</label>
+      <input id="password2" type="password" autocomplete="new-password" minlength="10" required>
+      <div id="msg"></div>
+      <button class="btn" type="submit" style="margin-top:1rem;width:100%">Create account</button>
+    </form>
+    <p class="small muted" style="margin-top:1rem">This link works once. Your password is chosen by you and is never shared with anyone.</p>
+  </div>
+</main>
+<script src="/static/js/api.js"></script>
+<script>
+const { api, $, esc } = Enablid;
+const token = Enablid.param("token") || "";
+// remove the token from the address bar and history once read
+history.replaceState(null, "", "/invite");
+(async () => {
+  const inv = await api(`/api/auth/invite/${encodeURIComponent(token)}`);
+  $("#state").innerHTML = `You have been invited as a <b>${esc(inv.role)}</b>. This invite expires ${new Date(inv.expires_at).toLocaleDateString()}.`;
+  $("#form").classList.remove("hidden");
+  $("#form").onsubmit = async (e) => {
+    e.preventDefault();
+    if ($("#password").value !== $("#password2").value) { $("#msg").innerHTML = '<div class="alert error">Passwords do not match.</div>'; return; }
+    try {
+      const r = await api(`/api/auth/invite/${encodeURIComponent(token)}`, { method: "POST",
+        body: { email: $("#email").value, password: $("#password").value } });
+      Enablid.setAuth(r.token, r.role);
+      location.href = "/admin";
+    } catch (err) { Enablid.showError("#msg", err); }
+  };
+})().catch(e => { $("#state").innerHTML = `<div class="alert error">${esc(e.message)}</div>`; });
+</script>
+</body>
+</html>

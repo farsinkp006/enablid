@@ -32,7 +32,12 @@
     </div>
   </div>
   <div id="adminOnly" class="hidden grid c2">
-    <div class="card"><h3>Staff accounts</h3><table><tbody id="staff"></tbody></table>
+    <div class="card"><h3>Invite team members</h3>
+      <p class="small muted">Creates a one-time link (valid 7 days). The team member opens it and chooses their own password.</p>
+      <div class="row"><select id="invRole" style="max-width:160px"><option>researcher</option><option>admin</option></select>
+        <button class="btn small" id="invBtn" type="button">Create invite link</button></div>
+      <div id="invOut"></div>
+      <h3>Staff accounts</h3><table><tbody id="staff"></tbody></table>
       <form id="staffForm"><div class="grid c3">
         <div><label for="sEmail">Email</label><input id="sEmail" type="email" required></div>
         <div><label for="sPass">Password (10+ chars)</label><input id="sPass" type="password" minlength="10" autocomplete="new-password" required></div>
@@ -79,6 +84,14 @@ const DESC = { participants: "Background information per participant ID", sessio
     const a = await api("/api/admin/audit");
     $("#audit").innerHTML = a.map(x => `<tr><td class="small muted" style="white-space:nowrap">${new Date(x.at).toLocaleString()}</td>
       <td class="small">user ${x.user_id ?? "—"}</td><td class="small">${esc(x.action)}</td><td class="small muted">${esc(JSON.stringify(x.details))}</td></tr>`).join("");
+    $("#invBtn").onclick = async () => {
+      try {
+        const r = await api("/api/admin/invites", { method: "POST", body: { role: $("#invRole").value } });
+        const link = location.origin + r.path;
+        $("#invOut").innerHTML = `<div class="alert ok small">Send this link privately (works once, until ${new Date(r.expires_at).toLocaleDateString()}):
+          <input type="text" readonly value="${esc(link)}" style="margin-top:.4rem" onclick="this.select()"></div>`;
+      } catch (err) { Enablid.showError("#invOut", err); }
+    };
     $("#staffForm").onsubmit = async (e) => {
       e.preventDefault();
       try {

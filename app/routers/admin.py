@@ -24,6 +24,8 @@ from ..models import (
     Participant, ProcessingLog, ResearchReport, SubmittedText, TypingMetrics, User, WritingSession, WritingTask,
 )
 from ..research import stats
+from ..invites import create_invite
+from ..models import StaffInvite
 from ..security import hash_password
 from .participant import PROFILE_FIELDS
 from .sessions import build_report
@@ -559,6 +561,25 @@ def create_staff(body: UserIn, user: User = Depends(require_admin), db: Session 
 def list_staff(user: User = Depends(require_admin), db: Session = Depends(get_db)):
     return [{"id": u.id, "email": u.email, "role": u.role, "active": u.is_active}
             for u in db.query(User).filter(User.role.in_(["researcher", "admin"])).all()]
+
+
+class InviteIn(BaseModel):
+    role: str = Field(default="researcher", pattern="^(researcher|admin)$")
+    label: str | None = Field(default=None, max_length=100)
+
+
+@router.post("/invites")
+def new_invite(body: InviteIn, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    inv, token = create_invite(db, body.role, body.label, user.id)
+    audit(db, user, "create_invite", role=body.role, invite_id=inv.id)
+    return {"id": inv.id, "path": f"/invite?token={token}", "expires_at": inv.expires_at.isoformat()}
+
+
+@router.get("/invites")
+def list_invites(user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    return [{"id": i.id, "role": i.role, "label": i.label, "created_at": i.created_at.isoformat(),
+             "expires_at": i.expires_at.isoformat(), "used": bool(i.used_at)}
+            for i in db.query(StaffInvite).order_by(StaffInvite.id.desc()).limit(100).all()]
 
 
 @router.get("/audit")
