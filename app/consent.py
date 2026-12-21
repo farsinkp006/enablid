@@ -4,6 +4,15 @@ import hashlib
 
 CONSENT_VERSION = "1.0"
 
+# Short consent used by the quick Christmas reading-and-summary activity.
+QUICK_CONSENT_VERSION = "xmas-1.0"
+QUICK_CONSENT_TEXT = (
+    "I agree that my typing in the summary box (key presses, timing, pauses, corrections) and my summary are "
+    "recorded for research under a random ID, without my name. If I am under 18, my parent or teacher has said "
+    "it is OK. I can stop at any time."
+)
+VALID_CONSENT_VERSIONS = {CONSENT_VERSION, QUICK_CONSENT_VERSION}
+
 CONSENT_TITLE = "Consent to take part in the Enablid writing study"
 
 CONSENT_BODY = """\

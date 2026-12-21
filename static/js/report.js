@@ -208,7 +208,12 @@ const Report = (() => {
 
   function renderData(pane, r) {
     const q = r.quality || [];
-    pane.innerHTML = `<div class="card"><h3>Data quality checks</h3><table><thead><tr><th>Check</th><th>Result</th><th>Details</th></tr></thead><tbody>
+    const ig = r.analysis?.combined?.integrity;
+    const igLabel = { own_typing: ["good", "✓ looks like own typing"], check: ["warn", "! check"], likely_copied: ["bad", "✕ likely copied"] };
+    const igCard = ig ? `<div class="card"><h3>Copy-paste checks <span class="badge ${igLabel[ig.verdict][0]}">${igLabel[ig.verdict][1]}</span></h3>
+      ${ig.flags.length ? `<ul>${ig.flags.map(f => `<li>${f.level === "copied" ? "✕" : "!"} ${esc(f.message)}</li>`).join("")}</ul>` : "<p class=\"small\">No issues found.</p>"}
+      ${Enablid.kvList(ig.numbers)}<p class="small muted">${esc(ig.note)}</p></div>` : "";
+    pane.innerHTML = igCard + `<div class="card"><h3>Data quality checks</h3><table><thead><tr><th>Check</th><th>Result</th><th>Details</th></tr></thead><tbody>
       ${q.map(c => `<tr><td>${esc(c.check.replaceAll("_", " "))}</td><td><span class="badge ${c.passed ? "good" : c.severity === "error" ? "bad" : "warn"}">${c.passed ? "pass" : c.severity}</span></td>
         <td class="small muted">${esc(JSON.stringify(c.details))}</td></tr>`).join("")}</tbody></table>
       <p class="small">Integrity: raw events reproduce submitted text — <b>${esc(String(r.typing?.integrity?.replayed_text_matches_submission))}</b></p></div>

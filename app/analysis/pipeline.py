@@ -19,6 +19,7 @@ from ..models import (
 from . import text as T
 from .combined import build_profile, derived_indicators, flat_features
 from .external import internal_equivalents
+from .integrity import integrity_checks
 from .keystroke import analyse_baseline, analyse_keystrokes
 from .registry import ANALYSIS_VERSION, text_analysers
 from .validation import quality_checks
@@ -127,7 +128,12 @@ def _run(db: Session, session_id: int) -> None:
             profile = build_profile(ws.participant.code, task.title, typing, ling, derived, series, baseline)
             _upsert(db, WritingProfile, session_id, participant_id=ws.participant_id, profile=profile,
                     analysis_version=ANALYSIS_VERSION)
-            result.combined = {"derived": derived, "features": features}
+            integ = integrity_checks(events, text, task.prompt if ws.kind == "summary" else None, typing)
+            n = integ["numbers"]
+            features.update({"check_paste_attempts": n["paste_attempts"], "check_time_away_s": n["time_away_s"],
+                             "check_big_insert_pct": n["big_insert_pct"], "check_keys_per_char": n["keys_per_char"],
+                             "check_copied_run_words": n["longest_copied_run_words"]})
+            result.combined = {"derived": derived, "features": features, "integrity": integ}
 
         # data quality
         db.query(DataQualityRecord).filter_by(session_id=session_id).delete()

@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from ..consent import CONSENT_VERSION
+from ..consent import VALID_CONSENT_VERSIONS
 from ..db import get_db
 from ..deps import current_user
 from ..models import ConsentRecord, Participant, User
@@ -68,7 +68,7 @@ def me(user: User = Depends(current_user), db: Session = Depends(get_db)):
             "status": p.status,
             "profile_completed": p.profile_completed,
             "consented": bool(consent and consent.consented and not consent.withdrawn_at
-                              and consent.consent_version == CONSENT_VERSION),
+                              and consent.consent_version in VALID_CONSENT_VERSIONS),
         }
     return out
 

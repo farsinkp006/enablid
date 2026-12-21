@@ -1,0 +1,67 @@
+/* Christmas theme for the quick reading-and-summary activity */
+:root {
+  --xm-green: #1d5c3f;
+  --xm-green-2: #2f7d57;
+  --xm-red: #b8322f;
+  --xm-gold: #e2b13c;
+  --xm-snow: #f6f8f7;
+}
+body.xmas {
+  background: linear-gradient(180deg, var(--xm-green) 0, var(--xm-green) 220px, var(--xm-snow) 220px);
+  min-height: 100vh;
+}
+.xm-head { color: #fff; text-align: center; padding: 1.6rem 1rem 1rem; position: relative; z-index: 1; }
+.xm-head h1 { font-size: 1.9rem; margin: 0; letter-spacing: .3px; }
+.xm-head h1 .star { color: var(--xm-gold); }
+.xm-head p { margin: .3rem 0 0; opacity: .9; }
+.xm-wrap { max-width: 760px; margin: 0 auto; padding: 0 1rem 3rem; position: relative; z-index: 1; }
+.xm-card { background: #fff; border-radius: 14px; box-shadow: 0 6px 24px rgba(0,0,0,.12); padding: 1.4rem 1.5rem;
+  border-top: 6px solid var(--xm-red); }
+.xm-card h2 { margin-top: 0; color: var(--xm-green); }
+.xm-steps { display: flex; gap: .4rem; justify-content: center; margin: 0 0 1rem; flex-wrap: wrap; }
+.xm-steps span { background: rgba(255,255,255,.15); color: #fff; border-radius: 99px; padding: .2rem .8rem; font-size: .85rem; }
+.xm-steps span.on { background: var(--xm-gold); color: #3a2a00; font-weight: 600; }
+.btn.xm { background: var(--xm-red); border-color: var(--xm-red); font-size: 1.05rem; padding: .7rem 1.4rem; }
+.btn.xm:hover { filter: brightness(1.08); }
+.btn.xm-ghost { background: #fff; color: var(--xm-green); border: 1px solid var(--xm-green); }
+.story { font-size: 1.12rem; line-height: 1.8; background: #fffdf6; border: 1px dashed var(--xm-gold);
+  border-radius: 10px; padding: 1rem 1.2rem; user-select: none; -webkit-user-select: none; }
+.xm-row { display: flex; gap: .8rem; align-items: center; flex-wrap: wrap; }
+.xm-row .spacer { flex: 1; }
+.pill { display: inline-flex; align-items: center; gap: .35rem; border-radius: 99px; padding: .25rem .75rem;
+  background: #eef3f0; font-size: .9rem; }
+.pill.warn { background: #fff3d6; color: #6b4b00; }
+.pill.ok { background: #e3f5e7; color: #0d5b1c; }
+#summary { width: 100%; min-height: 220px; font-size: 1.05rem; line-height: 1.6; padding: .8rem; border-radius: 10px;
+  border: 1px solid #cfd8d3; resize: vertical; font-family: inherit; }
+#summary:focus { outline: 3px solid rgba(47,125,87,.35); border-color: var(--xm-green-2); }
+.verdict { display: flex; gap: .8rem; align-items: center; border-radius: 12px; padding: .9rem 1rem; margin-bottom: 1rem; }
+.verdict .ico { font-size: 1.6rem; line-height: 1; width: 2rem; text-align: center; }
+.verdict b { font-size: 1.1rem; display: block; }
+.verdict.own_typing { background: #e3f5e7; color: #0d4d18; }
+.verdict.check { background: #fff3d6; color: #5a3f00; }
+.verdict.likely_copied { background: #fde4e3; color: #7d1716; }
+.tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .7rem; margin: .8rem 0; }
+.tile { background: #f6f8f7; border-radius: 10px; padding: .7rem .8rem; }
+.tile .l { font-size: .8rem; color: var(--ink-2); }
+.tile .v { font-size: 1.45rem; font-weight: 700; color: var(--ink); }
+.tile .s { font-size: .78rem; color: var(--ink-2); }
+.checks { list-style: none; padding: 0; margin: .4rem 0; }
+.checks li { display: flex; gap: .55rem; padding: .35rem 0; border-bottom: 1px solid #eef1ef; }
+.checks li:last-child { border-bottom: 0; }
+.checks .i { width: 1.3rem; text-align: center; font-weight: 700; }
+.checks .ok .i { color: #0a7a1f; }
+.checks .check .i { color: #9a6b00; }
+.checks .copied .i { color: #b8322f; }
+.chart-box { position: relative; height: 180px; }
+.snow { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 0; }
+.snow i { position: absolute; top: -12px; color: #fff; opacity: .8; font-style: normal; animation: fall linear infinite; }
+@keyframes fall { to { transform: translateY(105vh) translateX(30px); } }
+@media (prefers-reduced-motion: reduce) { .snow { display: none; } }
+@media (max-width: 640px) {
+  .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .xm-card { padding: 1.1rem; }
+  .xm-head h1 { font-size: 1.5rem; }
+}
+label.agree { display: flex; align-items: flex-start; gap: .6rem; margin-top: 1rem; font-weight: 400; cursor: pointer; }
+label.agree input { width: auto; margin: .25rem 0 0; flex: none; }

@@ -166,7 +166,7 @@ def test_withdraw_with_deletion(client):
 
 
 def test_pages_served(client):
-    for p in ("/", "/dashboard", "/write", "/report", "/admin", "/admin-analytics"):
+    for p in ("/", "/login", "/dashboard", "/write", "/report", "/admin", "/admin-analytics"):
         assert client.get(p).status_code == 200
     assert client.get("/nope").status_code == 404
 
@@ -191,3 +191,61 @@ def test_login_rate_limit(client):
     codes = [client.post("/api/auth/login", json={"email": "victim@example.test", "password": "wrong-password"}).status_code
              for _ in range(10)]
     assert codes[:8] == [401] * 8 and 429 in codes
+
+
+def _typed(text, gap=180.0):
+    """Key-by-key events for a text, with a small human-like jitter."""
+    ev, t, seq, cur = [], 500.0, 0, ""
+    for i, ch in enumerate(text):
+        t += (90, 140, 230, 310, 160, 480, 120, 260, 190, 650)[i % 10] * gap / 180
+        ev += [dict(seq=seq, type="keydown", key=ch, code="x", t=t),
+               dict(seq=seq + 1, type="input", pos=len(cur), removed="", data=ch, t=t + 2, inputType="insertText"),
+               dict(seq=seq + 2, type="keyup", key=ch, code="x", t=t + 70)]
+        seq += 3
+        cur += ch
+    return ev, seq, t
+
+
+def _quick_session(client, age=15):
+    r = client.post("/api/quick/start", json={"age": age, "school_class": "9B", "consent": True})
+    assert r.status_code == 200, r.text
+    h = auth(r.json()["token"])
+    st = client.get("/api/quick/state", headers=h).json()
+    assert st["session"] is None and "Pinecrest" in st["task"]["story"]
+    s = client.post("/api/sessions", json={"task_id": st["task"]["id"], "client_info": {"reading_seconds": "42.0"}},
+                    headers=h).json()
+    return h, s["uid"], st["task"]["story"]
+
+
+def test_quick_christmas_own_typing(client):
+    cfg = client.get("/api/quick/config").json()
+    assert cfg["available"] and cfg["min_age"] == 10
+    assert client.post("/api/quick/start", json={"age": 6, "consent": True}).status_code == 403
+    assert client.post("/api/quick/start", json={"age": 15, "consent": False}).status_code == 400
+    h, uid, _ = _quick_session(client)
+    text = ("Pinecrest has a lantern walk every Christmas Eve. Children make jar lanterns, families walk to the "
+            "square singing, leave lanterns for lonely neighbours, light the big tree and share biscuits. "
+            "It shows that Christmas is about sharing.")
+    ev, _, _ = _typed(text)
+    r = client.post(f"/api/sessions/{uid}/submit", json={"events": ev, "text": text}, headers=h)
+    assert r.status_code == 200, r.text
+    res = client.get(f"/api/quick/result/{uid}", headers=h).json()
+    assert res["ready"] and res["speed"]["words"] == len(text.split()) and res["speed"]["reading_time_s"] == 42
+    assert res["checks"]["verdict"] == "own_typing", res["checks"]
+    assert client.get("/api/quick/state", headers=h).json()["session"]["status"] == "analysed"
+
+
+def test_quick_christmas_copied(client):
+    h, uid, story = _quick_session(client)
+    typed, seq, t = _typed("Summary: ")
+    copied = " ".join(story.split()[:40])
+    ev = typed + [dict(seq=seq, type="paste", t=t + 100),
+                  dict(seq=seq + 1, type="blur", t=t + 200), dict(seq=seq + 2, type="focus", t=t + 45200),
+                  dict(seq=seq + 3, type="input", pos=9, removed="", data=copied, t=t + 45300, inputType="insertText")]
+    text = "Summary: " + copied
+    r = client.post(f"/api/sessions/{uid}/submit", json={"events": ev, "text": text}, headers=h)
+    assert r.status_code == 200, r.text
+    ck = client.get(f"/api/quick/result/{uid}", headers=h).json()["checks"]
+    codes = {f["code"] for f in ck["flags"]}
+    assert ck["verdict"] == "likely_copied"
+    assert {"text_inserted", "few_keys", "paste_attempt", "left_page", "copied_from_passage"} <= codes

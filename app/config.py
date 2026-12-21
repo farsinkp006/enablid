@@ -57,6 +57,8 @@ class Settings:
     NORMS_DIR = Path(os.getenv("NORMS_DIR", str(BASE_DIR / "data" / "norms")))
     # Optional: use LanguageTool (the engine behind GAMET) if installed.
     USE_LANGUAGETOOL = os.getenv("USE_LANGUAGETOOL", "0") == "1"
+    MIN_AGE = int(os.getenv("MIN_AGE", "10"))  # quick activity age limits
+    MAX_AGE = int(os.getenv("MAX_AGE", "25"))
     DATA_RETENTION_DAYS = int(os.getenv("DATA_RETENTION_DAYS", "1825"))
 
 

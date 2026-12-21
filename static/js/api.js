@@ -6,7 +6,7 @@ const Enablid = (() => {
   const token = () => localStorage.getItem(TOKEN);
   const role = () => localStorage.getItem(ROLE);
   function setAuth(t, r) { localStorage.setItem(TOKEN, t); localStorage.setItem(ROLE, r); }
-  function logout() { localStorage.removeItem(TOKEN); localStorage.removeItem(ROLE); location.href = "/"; }
+  function logout() { const staff = ["researcher", "admin"].includes(role()); localStorage.removeItem(TOKEN); localStorage.removeItem(ROLE); location.href = staff ? "/login" : "/"; }
 
   async function api(path, { method = "GET", body, raw = false, form } = {}) {
     const headers = {};
@@ -54,7 +54,7 @@ const Enablid = (() => {
   }
 
   async function guard(roles = ["student"]) {
-    if (!token()) { location.href = "/"; throw new Error("not logged in"); }
+    if (!token()) { location.href = roles.includes("student") ? "/" : "/login"; throw new Error("not logged in"); }
     const me = await api("/api/auth/me");
     if (!roles.includes(me.role)) {
       location.href = ["researcher", "admin"].includes(me.role) ? "/admin" : "/dashboard";

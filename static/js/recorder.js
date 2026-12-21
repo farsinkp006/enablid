@@ -86,14 +86,19 @@ class KeystrokeRecorder {
     });
     const block = (e) => {
       this.log({ type: "paste", data: null, inputType: e.type });
-      if (!this.allowPaste) { e.preventDefault(); this.onSaveState("Pasting is disabled for this task"); }
+      if (!this.allowPaste) { e.preventDefault(); this.onSaveState("Pasting is disabled for this task", true); }
     };
     el.addEventListener("paste", block);
     el.addEventListener("drop", block);
-    el.addEventListener("focus", () => this.log({ type: "focus" }));
-    el.addEventListener("blur", () => this.log({ type: "blur" }));
+    // inputType tells apart leaving the writing box ("box") from leaving the page: another tab ("page")
+    // or another app / window ("window")
+    el.addEventListener("focus", () => this.log({ type: "focus", inputType: "box" }));
+    el.addEventListener("blur", () => this.log({ type: "blur", inputType: "box" }));
+    window.addEventListener("blur", () => this.log({ type: "blur", inputType: "window" }));
+    window.addEventListener("focus", () => this.log({ type: "focus", inputType: "window" }));
     document.addEventListener("visibilitychange", () => {
-      if (document.hidden) { this.log({ type: "blur" }); this.flush(true); }
+      if (document.hidden) { this.log({ type: "blur", inputType: "page" }); this.flush(true); }
+      else this.log({ type: "focus", inputType: "page" });
     });
     window.addEventListener("pagehide", () => this.flush(true));
   }
