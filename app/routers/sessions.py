@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from ..analysis.pipeline import run_analysis
 from ..config import settings
-from ..consent import VALID_CONSENT_VERSIONS
+from ..consent import CONSENT_VERSION
 from ..db import get_db
 from ..deps import current_participant, current_user
 from ..models import (
@@ -26,7 +26,7 @@ MAX_BATCH = 5000
 
 def _has_consent(db: Session, p: Participant) -> bool:
     c = db.query(ConsentRecord).filter_by(participant_id=p.id).order_by(ConsentRecord.id.desc()).first()
-    return bool(c and c.consented and not c.withdrawn_at and c.consent_version in VALID_CONSENT_VERSIONS)
+    return bool(c and c.consented and not c.withdrawn_at and c.consent_version == CONSENT_VERSION)
 
 
 def replay_text(db: Session, session_id: int) -> str:
@@ -95,7 +95,7 @@ def start_session(body: StartIn, p: Participant = Depends(current_participant), 
 
 class EventIn(BaseModel):
     seq: int = Field(ge=0)
-    type: Literal["keydown", "keyup", "input", "focus", "blur", "resume", "paste", "start", "submit", "peek"]
+    type: Literal["keydown", "keyup", "input", "focus", "blur", "resume", "paste", "start", "submit"]
     t: float = Field(ge=0)
     wall: float | None = None
     key: str | None = Field(default=None, max_length=32)
@@ -140,7 +140,7 @@ def _store_events(db: Session, ws: WritingSession, events: list[EventIn]) -> int
         ))
         new += 1
     ws.last_seq = max(ws.last_seq, max(seqs))
-    ws.focus_losses += sum(1 for e in events if e.type == "blur" and e.inputType != "box" and e.seq not in have)
+    ws.focus_losses += sum(1 for e in events if e.type == "blur" and e.seq not in have)
     return new
 
 

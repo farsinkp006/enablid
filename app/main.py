@@ -9,7 +9,7 @@ from fastapi.staticfiles import StaticFiles
 
 from .config import BASE_DIR, settings
 from .db import Base, SessionLocal, engine
-from .routers import admin, auth, participant, quick, sessions
+from .routers import admin, auth, participant, sessions
 from .seed import seed
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -38,7 +38,6 @@ app.include_router(auth.router)
 app.include_router(participant.router)
 app.include_router(sessions.router)
 app.include_router(admin.router)
-app.include_router(quick.router)
 
 STATIC = BASE_DIR / "static"
 
@@ -68,7 +67,7 @@ async def value_error(_request: Request, exc: ValueError):
 
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
-PAGES = {"", "login", "invite", "dashboard", "profile", "consent", "tasks", "write", "processing", "report", "admin",
+PAGES = {"", "invite", "dashboard", "profile", "consent", "tasks", "write", "processing", "report", "admin",
          "admin-participants", "admin-participant", "admin-tasks", "admin-sessions", "admin-analytics",
          "admin-export", "admin-reports"}
 

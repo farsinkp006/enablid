@@ -2,280 +2,57 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Christmas reading &amp; summary - Enablid</title>
+<title>Enablid - Writing research platform</title>
 <link rel="stylesheet" href="/static/css/app.css">
-<link rel="stylesheet" href="/static/css/xmas.css">
 </head>
-<body class="xmas">
-<div class="snow" aria-hidden="true" id="snow"></div>
-<header class="xm-head">
-  <h1><span class="star">★</span> Christmas Reading &amp; Summary <span class="star">★</span></h1>
-  <p>Read a short Christmas story, then sum it up in your own words.</p>
-</header>
-<div class="xm-wrap">
-  <div class="xm-steps" aria-label="Steps"><span data-s="start">1 · Start</span><span data-s="read">2 · Read</span>
-    <span data-s="write">3 · Summarise</span><span data-s="done">4 · Result</span></div>
-  <div id="err"></div>
-
-  <!-- 1. start -->
-  <section class="xm-card hidden" id="s-start">
-    <h2>Let's begin 🎄</h2>
-    <p class="muted">No sign-up needed. You will get a random ID; we never ask for your name.</p>
-    <form id="startForm">
-      <label for="age">Your age</label>
-      <input id="age" type="number" inputmode="numeric" required style="max-width:140px">
-      <label for="cls">Class / year <span class="muted small">(optional)</span></label>
-      <input id="cls" type="text" maxlength="50" placeholder="e.g. Class 9 or BA 1st year" style="max-width:320px">
-      <label class="agree">
-        <input type="checkbox" id="agree" style="width:auto;margin-top:.3rem" required>
-        <span class="small" id="consentText"></span>
-      </label>
-      <div id="startMsg"></div>
-      <button class="btn xm" type="submit" style="margin-top:1rem">Start ▸</button>
+<body>
+<main class="narrow">
+  <div class="hero">
+    <h1>Enab<span style="color:var(--accent)">lid</span></h1>
+    <p class="muted">A research platform that studies <b>how</b> students write (typing, pauses, revisions)
+      and <b>what</b> they write (vocabulary, grammar, sentence structure, cohesion).</p>
+  </div>
+  <div class="card" style="max-width:460px;margin:0 auto">
+    <div class="tabs" role="tablist">
+      <button class="active" data-mode="login" role="tab">Log in</button>
+      <button data-mode="register" role="tab">Create participant account</button>
+    </div>
+    <form id="authForm">
+      <label for="email">Email</label>
+      <input id="email" type="email" autocomplete="username" required>
+      <label for="password">Password</label>
+      <input id="password" type="password" autocomplete="current-password" minlength="8" required>
+      <p class="small muted" id="regNote" hidden>Your email is used only to log in. Your research data is stored under a
+        random participant ID (e.g. ENB-7K3Q9X), not your email.</p>
+      <div id="msg"></div>
+      <button class="btn" type="submit" id="submitBtn" style="margin-top:1rem;width:100%">Log in</button>
     </form>
-  </section>
-
-  <!-- 2. read -->
-  <section class="xm-card hidden" id="s-read">
-    <div class="xm-row"><h2 style="margin:0" id="storyTitle">The Lantern Walk</h2><span class="spacer"></span>
-      <span class="pill" title="Time spent reading">📖 <span id="readTimer">0:00</span></span></div>
-    <p class="muted small">Read the story carefully. When you continue, the story is hidden and you write a summary
-      from memory (you can peek if you need to).</p>
-    <div class="story" id="story"></div>
-    <div class="xm-row" style="margin-top:1rem"><span class="spacer"></span>
-      <button class="btn xm" id="toWrite">I've read it - write my summary ▸</button></div>
-  </section>
-
-  <!-- 3. write -->
-  <section class="xm-card hidden" id="s-write">
-    <div class="xm-row">
-      <h2 style="margin:0">Write your summary</h2><span class="spacer"></span>
-      <span class="pill" id="wcPill">✎ <span id="wc">0</span> words</span>
-      <span class="pill" id="timePill">⏱ <span id="left">10:00</span></span>
-    </div>
-    <p class="muted small" id="writeInstr"></p>
-    <div id="peekBox" class="hidden" style="margin-bottom:.8rem"><div class="story" id="story2"></div></div>
-    <textarea id="summary" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off"
-      aria-label="Your summary" placeholder="Start typing your summary here…"></textarea>
-    <div class="xm-row" style="margin-top:.7rem">
-      <button class="btn small xm-ghost" id="peekBtn" type="button">👀 Peek at the story</button>
-      <span class="small muted" id="saveState">Copy and paste are switched off.</span>
-      <span class="spacer"></span>
-      <button class="btn xm" id="submitBtn">Finish ✓</button>
-    </div>
-  </section>
-
-  <!-- 4. result -->
-  <section class="xm-card hidden" id="s-done">
-    <h2>Well done! 🎁</h2>
-    <div id="result"><p class="muted">Checking your typing…</p></div>
-    <div class="xm-row" style="margin-top:1.2rem"><span class="small muted" id="pcode"></span><span class="spacer"></span>
-      <button class="btn xm-ghost" id="again">Next student ▸</button></div>
-  </section>
-</div>
-
+  </div>
+  <p class="small muted" style="text-align:center;margin-top:2rem">Keystrokes are recorded only inside the writing
+    boxes of the study tasks, and only after you give consent. Passwords are never recorded.</p>
+</main>
 <script src="/static/js/api.js"></script>
-<script src="/static/js/recorder.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
 <script>
-const { api, esc, $ } = Enablid;
-let cfg = null, st = null, readStart = 0, readTick = null;
-
-// gentle snowfall (skipped when the user prefers reduced motion - see CSS)
-for (let i = 0; i < 26; i++) {
-  const f = document.createElement("i");
-  f.textContent = "❄";
-  f.style.left = Math.random() * 100 + "vw";
-  f.style.fontSize = 8 + Math.random() * 12 + "px";
-  f.style.animationDuration = 9 + Math.random() * 12 + "s";
-  f.style.animationDelay = -Math.random() * 20 + "s";
-  $("#snow").appendChild(f);
-}
-
-function show(step) {
-  ["start", "read", "write", "done"].forEach(s => $("#s-" + s).classList.toggle("hidden", s !== step));
-  document.querySelectorAll(".xm-steps span").forEach(x => x.classList.toggle("on", x.dataset.s === step));
-  window.scrollTo(0, 0);
-}
-const mmss = (sec) => `${Math.floor(sec / 60)}:${String(Math.max(0, Math.floor(sec % 60))).padStart(2, "0")}`;
-const noCopy = (el) => ["copy", "cut", "contextmenu", "dragstart"].forEach(ev => el.addEventListener(ev, e => e.preventDefault()));
-noCopy($("#story")); noCopy($("#story2"));
-
-async function init() {
-  cfg = await api("/api/quick/config");
-  if (Enablid.token() && ["researcher", "admin"].includes(Enablid.role())) { location.href = "/admin"; return; }
-  if (Enablid.token()) {
-    try { st = await api("/api/quick/state"); } catch { Enablid.setAuth("", ""); localStorage.clear(); st = null; }
-  }
-  if (!st) return startStep();
-  if (!st.session) return readStep();
-  if (st.session.status === "in_progress") return writeStep();
-  return doneStep(st.session.uid);
-}
-
-function startStep() {
-  show("start");
-  $("#consentText").textContent = cfg.consent_text;
-  $("#age").min = cfg.min_age; $("#age").max = cfg.max_age;
-  if (!cfg.available) $("#startMsg").innerHTML = '<div class="alert error">The activity is not open right now.</div>';
-  $("#startForm").onsubmit = async (e) => {
-    e.preventDefault();
-    $("#startMsg").innerHTML = "";
-    const age = Number($("#age").value);
-    if (!(age >= cfg.min_age && age <= cfg.max_age)) {
-      $("#startMsg").innerHTML = `<div class="alert error">This activity is for students aged ${cfg.min_age} to ${cfg.max_age}.</div>`;
-      return;
-    }
-    try {
-      const r = await api("/api/quick/start", { method: "POST", body: { age, school_class: $("#cls").value, consent: $("#agree").checked } });
-      Enablid.setAuth(r.token, r.role);
-      st = await api("/api/quick/state");
-      readStep();
-    } catch (err) { Enablid.showError("#startMsg", err); }
-  };
-}
-
-function readStep() {
-  show("read");
-  $("#storyTitle").textContent = st.task.title;
-  $("#story").textContent = st.task.story;
-  readStart = performance.now();
-  readTick = setInterval(() => $("#readTimer").textContent = mmss((performance.now() - readStart) / 1000), 500);
-  $("#toWrite").onclick = () => {
-    clearInterval(readTick);
-    writeStep((performance.now() - readStart) / 1000);
-  };
-}
-
-async function writeStep(readingSeconds = null) {
-  show("write");
-  const t = st.task;
-  $("#writeInstr").textContent = t.instructions;
-  $("#story2").textContent = t.story;
-  const s = await api("/api/sessions", { method: "POST", body: { task_id: t.id, client_info: {
-    reading_seconds: readingSeconds === null ? "" : readingSeconds.toFixed(1),
-    userAgent: navigator.userAgent, language: navigator.language, screen: `${screen.width}x${screen.height}` } } });
-  const ed = $("#summary");
-  let holdMsg = 0;
-  ed.value = s.draft || "";
-  const rec = new KeystrokeRecorder(ed, { uid: s.uid, lastSeq: s.last_seq, lastT: s.last_t, allowPaste: false,
-    onSaveState: (m, warn) => {
-      if (warn) { holdMsg = Date.now() + 4000; $("#saveState").innerHTML = `<b style="color:#b8322f">⚠ ${esc(m)}</b>`; return; }
-      if (Date.now() < holdMsg) return;
-      $("#saveState").textContent = m.startsWith("Saved") ? "Saved ✓  Copy and paste are switched off." : m;
-    } });
-  ed.focus();
-
-  const words = () => (ed.value.trim().match(/\S+/g) || []).length;
-  const upd = () => {
-    const n = words(), ok = n >= t.min_words && n <= t.max_words;
-    $("#wc").textContent = n;
-    $("#wcPill").className = "pill " + (n === 0 ? "" : ok ? "ok" : "warn");
-    $("#wcPill").title = `Aim for ${t.min_words}-${t.max_words} words`;
-  };
-  ed.addEventListener("input", upd); upd();
-
-  let peeks = 0;
-  $("#peekBtn").onclick = () => {
-    const box = $("#peekBox"), open = box.classList.contains("hidden");
-    box.classList.toggle("hidden", !open);
-    $("#peekBtn").textContent = open ? "🙈 Hide the story" : "👀 Peek at the story";
-    if (open) { peeks++; rec.log({ type: "peek" }); }
-  };
-
-  let done = false;
-  const tick = setInterval(() => {
-    const left = (t.time_limit_sec || 600) - rec.now() / 1000;
-    $("#left").textContent = mmss(left);
-    $("#timePill").className = "pill " + (left < 60 ? "warn" : "");
-    if (left <= 0 && !done) finish(true);
-  }, 500);
-
-  async function finish(force) {
-    const n = words();
-    if (!ed.value.trim()) { $("#saveState").textContent = "Please write your summary first."; if (!force) return; }
-    if (!force && n < t.min_words && !confirm(`You have ${n} words. The aim is at least ${t.min_words}. Finish anyway?`)) return;
-    if (!force && n > t.max_words && !confirm(`You have ${n} words. The aim is at most ${t.max_words}. Finish anyway?`)) return;
-    done = true; clearInterval(tick);
-    $("#submitBtn").disabled = true; ed.readOnly = true;
-    try {
-      if (!ed.value.trim()) ed.value = "(no summary written)";
-      await rec.submit();
-      doneStep(s.uid);
-    } catch (e) {
-      done = false; $("#submitBtn").disabled = false; ed.readOnly = false;
-      Enablid.showError("#err", e);
-    }
-  }
-  $("#submitBtn").onclick = () => finish(false);
-}
-
-async function doneStep(uid) {
-  show("done");
-  $("#again").onclick = () => { localStorage.clear(); location.reload(); };
-  let r;
-  for (let i = 0; i < 40; i++) {
-    r = await api(`/api/quick/result/${uid}`);
-    if (r.ready || r.status === "failed") break;
-    await new Promise(res => setTimeout(res, 1500));
-  }
-  if (!r.ready) { $("#result").innerHTML = '<p class="muted">Your summary is saved. The result is not ready yet - refresh in a minute.</p>'; return; }
-  $("#pcode").textContent = "Your ID: " + r.participant_code;
-  const sp = r.speed, ck = r.checks || {}, num = ck.numbers || {};
-  const V = { own_typing: ["✓", "Looks like your own typing", "Typed key by key, no copying detected."],
-              check: ["!", "A few things to check", "Nothing certain - a teacher or researcher may take a look."],
-              likely_copied: ["✕", "Looks copied", "Parts of the text were probably not typed by hand."] }[ck.verdict || "own_typing"];
-  const tile = (l, v, s = "") => `<div class="tile"><div class="l">${l}</div><div class="v">${v}</div><div class="s">${s}</div></div>`;
-  const f = (v, u = "") => (v === null || v === undefined) ? "—" : Enablid.fmt(v, 0) + u;
-  const time = (s) => s === null || s === undefined ? "—" : (s >= 60 ? `${Math.floor(s / 60)}m ${s % 60}s` : `${s}s`);
-  const all = [
-    ["text_inserted", "Typed key by key (no big chunks of text appeared)"],
-    ["few_keys", "Key presses match the length of the text"],
-    ["robotic_typing", "Natural typing rhythm"],
-    ["paste_attempt", "No paste attempts"],
-    ["left_page", "Stayed on the page"],
-    ["copied_from_passage", "Written in own words (not copied from the story)"],
-  ];
-  const byCode = Object.fromEntries((ck.flags || []).map(x => [x.code, x]));
-  const checks = all.map(([code, okText]) => {
-    const fl = byCode[code];
-    if (!fl) return `<li class="ok"><span class="i">✓</span><span>${okText}</span></li>`;
-    return `<li class="${fl.level}"><span class="i">${fl.level === "copied" ? "✕" : "!"}</span><span>${esc(fl.message)}</span></li>`;
-  }).join("");
-  $("#result").innerHTML = `
-    <div class="verdict ${ck.verdict || "own_typing"}"><span class="ico" aria-hidden="true">${V[0]}</span>
-      <div><b>${V[1]}</b><span class="small">${V[2]}</span></div></div>
-    <div class="tiles">
-      ${tile("Typing speed", f(sp.wpm), "words per minute")}
-      ${tile("Writing time", time(sp.writing_time_s), sp.reading_time_s != null ? "reading: " + time(sp.reading_time_s) : "")}
-      ${tile("Words", f(sp.words), sp.words_ok ? "within " + sp.word_target.join("–") : "aim " + sp.word_target.join("–"))}
-      ${tile("Corrections", f(sp.corrections), "backspace / delete")}
-      ${tile("Characters / min", f(sp.cpm), "")}
-      ${tile("Thinking pauses", f(sp.long_pauses), "pauses over 2 s")}
-      ${tile("Left the page", f(num.left_page_count), num.time_away_s ? time(Math.round(num.time_away_s)) + " away" : "")}
-      ${tile("Paste attempts", f(num.paste_attempts), "blocked")}
-    </div>
-    ${sp.cpm_over_time && sp.cpm_over_time.length > 2 ? `<h3>Typing speed while writing</h3>
-      <div class="chart-box"><canvas id="speedChart" aria-label="Characters per minute over time"></canvas></div>` : ""}
-    <h3>Copy-paste checks</h3><ul class="checks">${checks}</ul>
-    <p class="small muted">${esc(ck.note || "")}</p>
-    <details><summary class="small">Your summary</summary><p style="white-space:pre-wrap">${esc(r.text)}</p></details>`;
-  if (window.Chart && $("#speedChart")) {
-    const w = sp.window_s || 10;
-    new Chart($("#speedChart"), {
-      type: "line",
-      data: { labels: sp.cpm_over_time.map((_, i) => mmss(i * w)),
-              datasets: [{ label: "Characters per minute", data: sp.cpm_over_time, borderColor: "#2f7d57",
-                           backgroundColor: "rgba(47,125,87,.12)", fill: true, borderWidth: 2, pointRadius: 0, tension: .3 }] },
-      options: { maintainAspectRatio: false, interaction: { mode: "index", intersect: false },
-        plugins: { legend: { display: false } },
-        scales: { x: { grid: { display: false }, title: { display: true, text: "time" } },
-                  y: { beginAtZero: true, grid: { color: "#e7e7e7" }, title: { display: true, text: "chars / min" } } } },
-    });
-  }
-}
-
-init().catch(e => Enablid.showError("#err", e));
+let mode = "login";
+const { $, api, setAuth, showError } = Enablid;
+if (Enablid.token()) location.href = ["researcher", "admin"].includes(Enablid.role()) ? "/admin" : "/dashboard";
+document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => {
+  mode = b.dataset.mode;
+  document.querySelectorAll(".tabs button").forEach(x => x.classList.toggle("active", x === b));
+  $("#submitBtn").textContent = mode === "login" ? "Log in" : "Create account";
+  $("#regNote").hidden = mode === "login";
+  $("#password").autocomplete = mode === "login" ? "current-password" : "new-password";
+});
+$("#authForm").onsubmit = async (e) => {
+  e.preventDefault();
+  $("#msg").innerHTML = "";
+  try {
+    const body = { email: $("#email").value, password: $("#password").value };
+    const r = await api(`/api/auth/${mode}`, { method: "POST", body });
+    setAuth(r.token, r.role);
+    location.href = ["researcher", "admin"].includes(r.role) ? "/admin" : (mode === "register" ? "/consent" : "/dashboard");
+  } catch (err) { showError("#msg", err); }
+};
 </script>
 </body>
 </html>
